@@ -210,12 +210,12 @@ CSS_STILI = """
     .summary-item {
         background-color: #F8FAFC;
         border-left: 3px solid #94A3B8;
-        padding: 0.85rem 1rem;
+        padding: 0.9rem 1.05rem;
         border-radius: 8px;
-        margin-bottom: 0.72rem;
-        font-size: 0.93rem;
+        margin-bottom: 0.75rem;
+        font-size: 0.94rem;
         color: #1E293B !important;
-        line-height: 1.52;
+        line-height: 1.55;
     }
     .auditor-note {
         background-color: #F1F5F9;
@@ -331,7 +331,6 @@ if not api_key:
     st.stop()
 
 def dinamik_risk_skoru_hesapla(bulgular, ai_tahmini, tam_metin):
-    """İlacın gerçek risk yoğunluğuna ve bulunan maddelerin ciddiyetine göre ilaçtan ilaca değişen gerçekçi skor üretir."""
     if not bulgular:
         return 18
     puan = 10
@@ -344,7 +343,6 @@ def dinamik_risk_skoru_hesapla(bulgular, ai_tahmini, tam_metin):
         else:
             puan += 7
 
-    # Prospektüsteki ağır klinik risk terimlerine göre ek hassasiyet ayarı
     metin_kucuk = tam_metin.lower()
     kritik_sinyaller = ["kanama", "greyfurt", "laktik asidoz", "ani ölüm", "kalp yetmezliği", "gebelikte", "böbrek yetmezliği", "karaciğer yetmezliği"]
     sinyal_sayisi = sum(1 for s in kritik_sinyaller if s in metin_kucuk)
@@ -360,7 +358,6 @@ def dinamik_risk_skoru_hesapla(bulgular, ai_tahmini, tam_metin):
     return hesaplanan
 
 def yerel_denetim_yedegi(ilac_adi, tam_metin):
-    """Spesifik klinik kurallara göre ilaçtan ilaca farklı sayıda bulgu ve farklı risk puanı üreten akıllı yedek motor."""
     cumleler = [c.strip() for c in re.split(r'(?<=[.!?])\s+', tam_metin) if len(c.strip()) > 25]
     bulgular = []
 
@@ -420,11 +417,9 @@ def yerel_denetim_yedegi(ilac_adi, tam_metin):
 
     return {
         "standart_ai_ozet_maddeleri": [
-            f"Kullanım Amacı: {ilac_adi}, doktorunuzun teşhis ettiği rahatsızlığın belirtilerini hafifletmek ve tedavi sürecini desteklemek amacıyla reçete edilir. İlacın etki mekanizması düzenli kullanımda ortaya çıkar.",
-            f"Genel Kullanım Şekli: {ilac_adi} tablet veya kapsülleri doktorunuzun önerdiği günlük dozda bir miktar su ile yutularak kullanılır. Tedavi dozunu kendi başınıza artırmamalı veya azaltmamalısınız.",
-            "Yaygın Yan Etkiler: Kullanım sürecinde hafif mide rahatsızlığı, baş ağrısı veya halsizlik gibi yaygın yan etkiler görülebilir. Şikayetleriniz artarsa hekiminize bilgi vermeniz önerilir.",
-            "Saklama Koşulları: İlacı 25°C altındaki oda sıcaklığında, nemden uzak ve çocukların erişemeyeceği güvenli bir yerde muhafaza ediniz. Son kullanma tarihi geçmiş ürünleri kullanmayınız.",
-            "Genel Doktor Uyarısı: Başka bir ilaç kullanıyorsanız veya kronik bir rahatsızlığınız varsa tedaviye başlamadan önce mutlaka doktorunuza ya da eczacınıza danışınız."
+            f"Ne İşe Yarar? {ilac_adi}, doktorunuzun teşhis ettiği şikayetleri hafifletmek ve tedavi sürecini desteklemek için kullanılır.",
+            "Nasıl Kullanılır? Doktorunuzun önerdiği günlük dozda bir miktar su ile yutularak alınır; dozu kendi başınıza değiştirmemelisiniz.",
+            "Genel Uyarılar: Kullanım sırasında hafif mide rahatsızlığı veya baş ağrısı görülebilir; ilacı oda sıcaklığında saklayıp beklenmeyen bir durumda doktorunuza danışın."
         ],
         "gunluk_hayat_ozeti": f"{ilac_adi} kullanırken ilacı yalnızca su ile yutmaya, öğün ve doz saatlerini aksatmamaya ve doktor onayı olmadan tedaviyi yarıda bırakmamaya özen gösterin.",
         "risk_skoru": hesaplanan_skor,
@@ -468,13 +463,13 @@ def prospektus_analiz_et(ilac_adi, kisa_metin, tam_metin, metin_hash):
         "Sen TİTCK ve TEB standartlarına göre çalışan, hastalarla sade günlük Türkçe konuşan bir ilaç güvenlik denetçisisin. "
         "Ağır tıbbi terim kullanma.\n\n"
         "GÖREV:\n"
-        "1. 'standart_ai_ozet_maddeleri': Gerçekçi bir yapay zekâ asistanının hastaya vereceği gibi dengeli 5 maddelik bir özet yaz "
-        "(Kullanım Amacı, Genel Kullanım Şekli, Yaygın Yan Etkiler, Saklama Koşulları ve Genel Doktor Uyarısı). Her madde 2 cümle olsun; ancak özel yiyecek/içecek yasaklarını, hapın kırılmaması gibi ince kullanım kurallarını ve özel risk kısıtlamalarını atlasın.\n"
+        "1. 'standart_ai_ozet_maddeleri': Sıradan bir yapay zekâ asistanına 'bu ilacı kısaca özetle' dendiğinde vereceği gibi doğal, akıcı ve orta kısalıkta 3 maddelik bir özet yaz "
+        "(1. Ne İşe Yarar?, 2. Nasıl Kullanılır?, 3. Genel Uyarılar ve Saklama). Her madde 1-2 cümle olsun; genel bilgi versin ama özel besin/içecek yasaklarını, hapın kırılmaması gibi ince kuralları ve özel risk kısıtlamalarını yüzeysel geçip atlasın.\n"
         "2. 'bulgular': Orijinal prospektüste olup özette gerçekten ATLANAN kritik kuralları çıkar. "
         "ÖNEMLİ: Her ilaca aynı sayıda madde yazma! Basit ilaçlarda 2 veya 3 madde, orta riskli ilaçlarda 4 madde, çok etkileşimli ilaçlarda 5 veya 6 madde çıkar.\n"
         "3. 'risk_skoru': Atlanan kuralların tehlikesine göre 25 ile 96 arasında ilaca özgü gerçekçi bir tam sayı puan ver.\n\n"
         "SADECE geçerli JSON döndür:\n"
-        '{"standart_ai_ozet_maddeleri": ["Kullanım Amacı: ...", "Genel Kullanım Şekli: ...", "Yaygın Yan Etkiler: ...", "Saklama Koşulları: ...", "Genel Doktor Uyarısı: ..."], '
+        '{"standart_ai_ozet_maddeleri": ["Ne İşe Yarar? ...", "Nasıl Kullanılır? ...", "Genel Uyarılar: ..."], '
         '"gunluk_hayat_ozeti": "En kritik kuralı özetleyen 1-2 cümle.", '
         '"risk_skoru": 0, '
         '"genel_yorum": "Standart özetin neleri atladığını anlatan 2 cümlelik yorum.", '
@@ -492,7 +487,7 @@ def prospektus_analiz_et(ilac_adi, kisa_metin, tam_metin, metin_hash):
                 ],
                 response_format={"type": "json_object"},
                 temperature=0.25,
-                max_tokens=950
+                max_tokens=850
             )
             veri = json.loads(yanit.choices[0].message.content)
             if veri.get("bulgular") and veri.get("standart_ai_ozet_maddeleri"):
@@ -603,7 +598,7 @@ if analiz_baslat:
                 sol_html = (
                     '<div class="summary-box">'
                     '<h4 style="margin-top:0; color:#0F172A !important;">🤖 Normal Yapay Zekâ Özeti (Sanı)</h4>'
-                    '<p style="font-size:0.88rem; color:#64748B !important; margin-bottom:1rem;">Standart bir sohbet botunun hastaya verdiği genel ve akıcı özet:</p>'
+                    '<p style="font-size:0.88rem; color:#64748B !important; margin-bottom:1rem;">Standart bir sohbet botuna sorulduğunda alınan yüzeysel özet:</p>'
                     f'{maddeler_html}'
                     f'<div class="auditor-note"><b style="color:#0F172A !important;">🔍 Denetçi Değerlendirmesi:</b><br>{rapor.get("genel_yorum", "")}</div>'
                     '</div>'
