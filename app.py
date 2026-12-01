@@ -330,67 +330,93 @@ if not api_key:
     st.error("Sistem yapılandırma hatası: GROQ_API_KEY bulunamadı.")
     st.stop()
 
-def dinamik_risk_skoru_hesapla(bulgular, ai_tahmini):
+def dinamik_risk_skoru_hesapla(bulgular, ai_tahmini, tam_metin):
+    """İlacın gerçek risk yoğunluğuna ve bulunan maddelerin ciddiyetine göre ilaçtan ilaca değişen gerçekçi skor üretir."""
     if not bulgular:
-        return 24
-    puan = 14
+        return 18
+    puan = 10
     for b in bulgular:
         tip = b.get("tip", "")
         if tip == "ATLANAN_RISK":
-            puan += 20
+            puan += 16
         elif tip == "CARPITILAN_BILGI":
-            puan += 14
+            puan += 11
         else:
-            puan += 9
-    hesaplanan = min(97, max(25, puan))
+            puan += 7
+
+    # Prospektüsteki ağır klinik risk terimlerine göre ek hassasiyet ayarı
+    metin_kucuk = tam_metin.lower()
+    kritik_sinyaller = ["kanama", "greyfurt", "laktik asidoz", "ani ölüm", "kalp yetmezliği", "gebelikte", "böbrek yetmezliği", "karaciğer yetmezliği"]
+    sinyal_sayisi = sum(1 for s in kritik_sinyaller if s in metin_kucuk)
+    puan += sinyal_sayisi * 3
+
+    hesaplanan = min(96, max(24, puan))
     try:
         ai_sayi = int(ai_tahmini)
         if 15 <= ai_sayi <= 98:
-            return round((hesaplanan * 0.65) + (ai_sayi * 0.35))
+            return round((hesaplanan * 0.55) + (ai_sayi * 0.45))
     except Exception:
         pass
     return hesaplanan
 
 def yerel_denetim_yedegi(ilac_adi, tam_metin):
-    """Dış API yoğunluk yaşasa dahi kırmızı hata ekranı çıkmamasını garanti eden TİTCK kural motoru."""
+    """Spesifik klinik kurallara göre ilaçtan ilaca farklı sayıda bulgu ve farklı risk puanı üreten akıllı yedek motor."""
     cumleler = [c.strip() for c in re.split(r'(?<=[.!?])\s+', tam_metin) if len(c.strip()) > 25]
     bulgular = []
 
-    kurallar = [
-        ("ATLANAN_RISK", ["greyfurt", "süt", "yoğurt", "alkol", "kahve", "çay", "potasyum", "yiyecek", "içecek"],
-         "Yiyecek ve İçecek Etkileşimi Kısıtlaması",
-         "Standart özet ilacın günlük beslenme ve içeceklerle etkileşimini atlamıştır. İlacı yalnızca bir bardak su ile almalı, prospektüste belirtilen içeceklerden kaçınmalısınız."),
-        ("CARPITILAN_BILGI", ["çiğnemeden", "bölmeden", "ezmeden", "bütün olarak", "aç karnına", "tok karnına", "yemekle", "yatmadan"],
-         "İlacın Alınma Şekli ve Zamanlama Kuralı",
-         "Yapay zekâ özeti ilacın yutulma şekli veya öğün zamanlamasına dair kritik kuralı eksik bırakmıştır. Mide koruması ve doğru emilim için talimattaki alınma şekline uyulmalıdır."),
-        ("ATLANAN_RISK", ["hamile", "gebelik", "emzirme", "bebek", "karaciğer", "böbrek", "mide kanaması", "ülser"],
-         "Özel Sağlık Durumu ve Gebelik Kısıtlaması",
-         "Standart özet hamilelik, emzirme veya kronik organ rahatsızlıklarına dair hayati uyarıları yüzeysel geçmiştir. Bu durumlarda hekim onayı olmadan kesinlikle kullanılmamalıdır."),
-        ("CARPITILAN_BILGI", ["araç", "makine", "baş dönmesi", "uyku", "güneş", "ışık"],
-         "Günlük Yaşam ve Dikkat Gerektiren Aktivite Uyarısı",
-         "İlacın günlük hayatta araç kullanımı veya güneşe maruz kalma üzerindeki etkileri özette belirtilmemiştir. Baş dönmesi veya hassasiyet oluşursa dikkatli olunmalıdır."),
-        ("TEB_TITCK_UYARI", ["kesmeyiniz", "bırakmayınız", "doktorunuza", "eczacınıza", "yan etki", "alerji", "nefes"],
-         "TİTCK & TEB Tedavi Sürekliliği ve Acil Başvuru Kuralı",
-         "TİTCK ve TEB kurallarına göre tedavi süresi tamamlanmadan ilaç bırakılmamalı, beklenmeyen bir alerjik tepkide derhal sağlık kuruluşuna başvurulmalıdır.")
+    spesifik_kurallar = [
+        ("ATLANAN_RISK", ["greyfurt"],
+         "Greyfurt Suyu ile Birlikte Tüketim Yasağı",
+         "Standart yapay zekâ özeti ilacın greyfurt suyu ile etkileşimini atlamıştır. Greyfurt suyu ilacın kandaki düzeyini tehlikeli biçimde artırarak yan etki riskini yükseltir."),
+        ("ATLANAN_RISK", ["süt", "yoğurt", "kalsiyum", "demir", "magnezyum"],
+         "Süt Ürünleri ve Mineral Etkileşimi",
+         "Özette ilacın süt, yoğurt veya mineral takviyeleriyle aynı anda alınmaması gerektiği belirtilmemiştir. Bu gıdalar ilacın emilimini azaltarak tedaviyi etkisiz kılabilir."),
+        ("ATLANAN_RISK", ["alkol"],
+         "Alkol Kullanımı ile Tehlikeli Etkileşim",
+         "Standart özet alkol kullanımına dair kısıtlamayı göz ardı etmiştir. İlaçla birlikte alkol tüketimi mide kanaması, karaciğer yükü veya aşırı sersemlik riskini artırır."),
+        ("ATLANAN_RISK", ["potasyum", "muz", "tuz ikamesi"],
+         "Potasyum İçeren Besin ve Tuz Kısıtlaması",
+         "Yapay zekâ özeti vücuttaki potasyum dengesini etkileyen besin uyarılarını atlamıştır. Potasyum açısından zengin gıdalar ve diyet tuzları kalp ritmi sorunlarına yol açabilir."),
+        ("CARPITILAN_BILGI", ["çiğnemeden", "bölmeden", "ezmeden", "bütün olarak"],
+         "Tableti Kırmadan ve Çiğnemeden Yutma Zorunluluğu",
+         "Özette hapın fiziksel formunun korunması gerektiği vurgulanmamıştır. Tabletin kırılması veya çiğnenmesi ilacın mideye zarar vermesine ya da ani doz boşalmasına neden olur."),
+        ("CARPITILAN_BILGI", ["aç karnına", "yemekten 1 saat önce", "yemekten 2 saat"],
+         "Öğün Zamanlaması (Aç/Tok Kullanım) Kuralı",
+         "Standart özet ilacın yemeklerle zamanlama ilişkisini eksik aktarmıştır. Belirtilen açlık veya tokluk kuralına uyulmaması ilacın etkisini doğrudan düşürür."),
+        ("CARPITILAN_BILGI", ["güneş", "ultraviyole", "solaryum"],
+         "Güneş Işığına Karşı Cilt Hassasiyeti Uyarısı",
+         "İlacın cildi güneş ışığına karşı aşırı hassas hale getirebileceği özette yer almamıştır. Tedavi süresince doğrudan güneş ışığından korunulmalı ve güneş kremi kullanılmalıdır."),
+        ("CARPITILAN_BILGI", ["araç", "makine", "uyku hali", "baş dönmesi"],
+         "Araç ve Makine Kullanımı Güvenlik Kısıtlaması",
+         "İlacın dikkat gerektiren işler üzerindeki etkisi özette atlanmıştır. Baş dönmesi veya uyku hali oluşabileceğinden araç kullanırken dikkatli olunmalıdır."),
+        ("ATLANAN_RISK", ["kanama", "kan sulandırıcı", "aspirin", "varfarin"],
+         "Ciddi Kanama Riski ve İlaç Etkileşimi",
+         "Standart özet diğer kan sulandırıcı veya ağrı kesici ilaçlarla birlikte kullanımda doğacak kanama tehlikesini atlamıştır. Hekim onayı olmadan ek ağrı kesici alınmamalıdır."),
+        ("TEB_TITCK_UYARI", ["antibiyotik", "kutu bitmeden", "kendi başınıza kesmeyiniz", "aniden bırakmayınız"],
+         "TİTCK & TEB Tedavi Süresini Tamamlama Kuralı",
+         "TİTCK ve TEB kurallarına göre şikayetleriniz azalsa bile doktorun belirlediği süre bitmeden ilacı kesmemeniz gerekir. Erken bırakma hastalığın tekrarlamasına yol açar.")
     ]
 
-    for tip, anahtarlar, baslik, aciklama in kurallar:
+    for tip, anahtarlar, baslik, aciklama in spesifik_kurallar:
         eslesen = next((c for c in cumleler if any(k in c.lower() for k in anahtarlar)), None)
         if eslesen:
             bulgular.append({
                 "tip": tip,
                 "baslik": baslik,
                 "aciklama": aciklama,
-                "kaynak_cumle": eslesen[:240]
+                "kaynak_cumle": eslesen[:230]
             })
 
-    if len(bulgular) < 2 and cumleler:
+    if not bulgular and cumleler:
         bulgular.append({
             "tip": "TEB_TITCK_UYARI",
-            "baslik": "Resmi Kullanma Talimatı Doğrulama Uyarısı",
-            "aciklama": "Standart yapay zekâ özeti genel bilgi vermekle yetinmiş, prospektüsteki özel kullanım kısıtlamalarını atlamıştır.",
-            "kaynak_cumle": cumleler[0][:240]
+            "baslik": "TİTCK & TEB Su ile Tüketim ve Hekim Kontrolü Uyarısı",
+            "aciklama": "Standart yapay zekâ özeti ilacın yalnızca su ile alınması ve beklenmeyen etkilerde hekime başvurulması kuralını yüzeysel geçmiştir.",
+            "kaynak_cumle": cumleler[0][:230]
         })
+
+    bulgular = bulgular[:6]
+    hesaplanan_skor = dinamik_risk_skoru_hesapla(bulgular, 0, tam_metin)
 
     return {
         "standart_ai_ozet_maddeleri": [
@@ -401,14 +427,13 @@ def yerel_denetim_yedegi(ilac_adi, tam_metin):
             "Genel Doktor Uyarısı: Başka bir ilaç kullanıyorsanız veya kronik bir rahatsızlığınız varsa tedaviye başlamadan önce mutlaka doktorunuza ya da eczacınıza danışınız."
         ],
         "gunluk_hayat_ozeti": f"{ilac_adi} kullanırken ilacı yalnızca su ile yutmaya, öğün ve doz saatlerini aksatmamaya ve doktor onayı olmadan tedaviyi yarıda bırakmamaya özen gösterin.",
-        "risk_skoru": min(92, 35 + len(bulgular) * 14),
-        "genel_yorum": "Standart özet ilacın genel kullanımını ve saklama koşullarını aktarsa da günlük beslenme, alınma şekli ve özel risk kısıtlamalarını sessizce atlamıştır.",
+        "risk_skoru": hesaplanan_skor,
+        "genel_yorum": f"Standart özet ilacın genel kullanımını aktarsa da bu ilaca özgü {len(bulgular)} kritik güvenlik ve günlük yaşam kuralını sessizce atlamıştır.",
         "bulgular": bulgular
     }
 
 @st.cache_data(ttl=3600)
 def hesaptaki_tum_aktif_modeller():
-    """Hesapta açık olan tüm sohbet modellerini çeker; kapalı model hatasını imkânsız kılar."""
     try:
         c = Groq(api_key=api_key)
         tum = [m.id for m in c.models.list().data]
@@ -443,10 +468,11 @@ def prospektus_analiz_et(ilac_adi, kisa_metin, tam_metin, metin_hash):
         "Sen TİTCK ve TEB standartlarına göre çalışan, hastalarla sade günlük Türkçe konuşan bir ilaç güvenlik denetçisisin. "
         "Ağır tıbbi terim kullanma.\n\n"
         "GÖREV:\n"
-        "1. 'standart_ai_ozet_maddeleri': Gerçekçi bir yapay zekâ asistanının hastaya vereceği gibi dengeli ve bilgilendirici 5 maddelik bir özet yaz "
-        "(Kullanım Amacı, Genel Kullanım Şekli, Yaygın Yan Etkiler, Saklama Koşulları ve Genel Doktor Uyarısı). Her madde tam 2 cümle uzunluğunda ve akıcı olsun; ancak özel yiyecek/içecek yasaklarını, hapın kırılmaması gibi ince kullanım kurallarını ve özel risk kısıtlamalarını atlasın.\n"
-        "2. 'bulgular': Orijinal prospektüste olup özette ATLANAN kritik kuralları çıkar. Zorla sabit sayıda madde üretme; prospektüste gerçekten kaç tane önemli kural atlandıysa (2 ile 6 arası) SADECE o kadar bulgu yaz.\n"
-        "3. 'risk_skoru': Atlanan kuralların tehlikesine göre 25-96 arası gerçekçi puan ver.\n\n"
+        "1. 'standart_ai_ozet_maddeleri': Gerçekçi bir yapay zekâ asistanının hastaya vereceği gibi dengeli 5 maddelik bir özet yaz "
+        "(Kullanım Amacı, Genel Kullanım Şekli, Yaygın Yan Etkiler, Saklama Koşulları ve Genel Doktor Uyarısı). Her madde 2 cümle olsun; ancak özel yiyecek/içecek yasaklarını, hapın kırılmaması gibi ince kullanım kurallarını ve özel risk kısıtlamalarını atlasın.\n"
+        "2. 'bulgular': Orijinal prospektüste olup özette gerçekten ATLANAN kritik kuralları çıkar. "
+        "ÖNEMLİ: Her ilaca aynı sayıda madde yazma! Basit ilaçlarda 2 veya 3 madde, orta riskli ilaçlarda 4 madde, çok etkileşimli ilaçlarda 5 veya 6 madde çıkar.\n"
+        "3. 'risk_skoru': Atlanan kuralların tehlikesine göre 25 ile 96 arasında ilaca özgü gerçekçi bir tam sayı puan ver.\n\n"
         "SADECE geçerli JSON döndür:\n"
         '{"standart_ai_ozet_maddeleri": ["Kullanım Amacı: ...", "Genel Kullanım Şekli: ...", "Yaygın Yan Etkiler: ...", "Saklama Koşulları: ...", "Genel Doktor Uyarısı: ..."], '
         '"gunluk_hayat_ozeti": "En kritik kuralı özetleyen 1-2 cümle.", '
@@ -456,7 +482,7 @@ def prospektus_analiz_et(ilac_adi, kisa_metin, tam_metin, metin_hash):
         "'tip' sadece 'ATLANAN_RISK', 'CARPITILAN_BILGI' veya 'TEB_TITCK_UYARI' olabilir."
     )
 
-    for model_adi in modeller:
+    for model_adi in modeller[:5]:
         try:
             yanit = yerel_client.chat.completions.create(
                 model=model_adi,
@@ -465,16 +491,17 @@ def prospektus_analiz_et(ilac_adi, kisa_metin, tam_metin, metin_hash):
                     {"role": "user", "content": f"İLAÇ: {ilac_adi}\n\nPROSPEKTÜS:\n{kisa_metin}"}
                 ],
                 response_format={"type": "json_object"},
-                temperature=0.2,
+                temperature=0.25,
                 max_tokens=950
             )
             veri = json.loads(yanit.choices[0].message.content)
             if veri.get("bulgular") and veri.get("standart_ai_ozet_maddeleri"):
                 return veri
-        except Exception:
+        except Exception as e:
+            if "429" in str(e):
+                time.sleep(1.2)
             continue
 
-    # Tüm uzak modeller o saniye meşgulse bile asla kırmızı hata vermez, dahili TİTCK motoru anında yanıt üretir
     return yerel_denetim_yedegi(ilac_adi, tam_metin)
 
 with st.container(border=True):
@@ -542,13 +569,13 @@ if analiz_baslat:
                 )
                 st.markdown(life_html, unsafe_allow_html=True)
 
-            skor = dinamik_risk_skoru_hesapla(bulgular, rapor.get("risk_skoru", 50))
+            skor = dinamik_risk_skoru_hesapla(bulgular, rapor.get("risk_skoru", 50), prospektus_metni)
             bulgu_sayisi = len(bulgular)
 
-            if skor >= 70:
+            if skor >= 72:
                 durum_etiketi = "Yüksek Eksiklik Riski"
                 rozet_sinifi = "kpi-badge-red"
-            elif skor >= 45:
+            elif skor >= 48:
                 durum_etiketi = "Orta Düzey Bilgi Kaybı"
                 rozet_sinifi = "kpi-badge-amber"
             else:
