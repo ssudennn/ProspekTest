@@ -13,7 +13,7 @@ st.set_page_config(
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 ILAC_KLASORU = os.path.join(BASE_DIR, "ilaclar")
 
-st.markdown("""
+CSS_STILI = """
 <style>
     @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
 
@@ -280,36 +280,239 @@ st.markdown("""
         font-weight: 700 !important;
     }
 </style>
-""", unsafe_allow_html=True)
+"""
+
+st.markdown(CSS_STILI, unsafe_allow_html=True)
 
 api_key = st.secrets.get("GROQ_API_KEY", os.environ.get("GROQ_API_KEY", ""))
 
-st.markdown("""
-<div class="hero-box">
-    <div class="hero-badge">🇹🇷 TİTCK & Türk Eczacıları Birliği (TEB) Akılcı İlaç Kullanımı Platformu</div>
-    <div class="hero-title">⚕️ ProspekTest</div>
-    <p class="hero-subtitle">
-        Standart yapay zekâ özetlerinin <b>sessizce atladığı hayati kuralları</b> yakalayan, 
-        ilacı kullanırken <b>günlük hayatınızda dikkat etmeniz gerekenleri</b> sade ve anlaşılır bir dille gösteren klinik doğrulama aracı.
-    </p>
-</div>
-""", unsafe_allow_html=True)
+HERO_HTML = (
+    '<div class="hero-box">'
+    '<div class="hero-badge">🇹🇷 TİTCK & Türk Eczacıları Birliği (TEB) Akılcı İlaç Kullanımı Platformu</div>'
+    '<div class="hero-title">⚕️ ProspekTest</div>'
+    '<p class="hero-subtitle">'
+    'Standart yapay zekâ özetlerinin <b>sessizce atladığı hayati kuralları</b> yakalayan, '
+    'ilacı kullanırken <b>günlük hayatınızda dikkat etmeniz gerekenleri</b> sade ve anlaşılır bir dille gösteren klinik doğrulama aracı.'
+    '</p></div>'
+)
+st.markdown(HERO_HTML, unsafe_allow_html=True)
 
-st.markdown("""
-<div class="titck-banner">
-    <div class="titck-banner-title">🏛️ TİTCK ve Türk Eczacıları Birliği (TEB) Akılcı İlaç Kullanımı Temel Uyarıları</div>
-    <div class="titck-grid">
-        <div class="titck-item">
-            <span class="titck-item-head">🥤 İlaçları Sadece Su ile İçin (TEB)</span>
-            <span class="titck-item-text">Greyfurt suyu, süt, yoğurt, çay ve kahve ilacın etkisini bozabilir veya zehirlenmeye yol açabilir. İlaçları yalnızca bir bardak su ile yutun.</span>
-        </div>
-        <div class="titck-item">
-            <span class="titck-item-head">💊 Hapları Kırmayın ve Ezmeyin (TEB)</span>
-            <span class="titck-item-text">Özel kaplamalı veya uzun etkili tabletleri doktor ya da eczacınız önermedikçe bölmeyin, ezmeyin ve çiğnemeden bütün yutun.</span>
-        </div>
-        <div class="titck-item">
-            <span class="titck-item-head">⏱️ Tedaviyi Yarıda Bırakmayın (TİTCK)</span>
-            <span class="titck-item-text">Özellikle antibiyotiklerde şikayetleriniz geçse bile doktorun belirttiği kutu ve süre tamamlanmadan ilacı kendi başınıza kesmeyin.</span>
-        </div>
-        <div class="titck-item">
-            <span class="titck-item
+TITCK_HTML = (
+    '<div class="titck-banner">'
+    '<div class="titck-banner-title">🏛️ TİTCK ve Türk Eczacıları Birliği (TEB) Akılcı İlaç Kullanımı Temel Uyarıları</div>'
+    '<div class="titck-grid">'
+    '<div class="titck-item"><span class="titck-item-head">🥤 İlaçları Sadece Su ile İçin (TEB)</span>'
+    '<span class="titck-item-text">Greyfurt suyu, süt, yoğurt, çay ve kahve ilacın etkisini bozabilir veya zehirlenmeye yol açabilir. İlaçları yalnızca bir bardak su ile yutun.</span></div>'
+    '<div class="titck-item"><span class="titck-item-head">💊 Hapları Kırmayın ve Ezmeyin (TEB)</span>'
+    '<span class="titck-item-text">Özel kaplamalı veya uzun etkili tabletleri doktor ya da eczacınız önermedikçe bölmeyin, ezmeyin ve çiğnemeden bütün yutun.</span></div>'
+    '<div class="titck-item"><span class="titck-item-head">⏱️ Tedaviyi Yarıda Bırakmayın (TİTCK)</span>'
+    '<span class="titck-item-text">Özellikle antibiyotiklerde şikayetleriniz geçse bile doktorun belirttiği kutu ve süre tamamlanmadan ilacı kendi başınıza kesmeyin.</span></div>'
+    '<div class="titck-item"><span class="titck-item-head">📢 Beklenmeyen Etkileri Bildirin (TÜFAM)</span>'
+    '<span class="titck-item-text">İlacı kullanırken beklenmeyen bir yan etki hissederseniz vakit kaybetmeden doktorunuza başvurun ve TİTCK TÜFAM\'a bildirin.</span></div>'
+    '</div></div>'
+)
+st.markdown(TITCK_HTML, unsafe_allow_html=True)
+
+if not api_key:
+    st.error("Sistem yapılandırma hatası: GROQ_API_KEY bulunamadı.")
+    st.stop()
+
+client = Groq(api_key=api_key)
+
+@st.cache_data(ttl=600)
+def aktif_groq_modeli_bul(_client):
+    try:
+        modeller = [m.id for m in _client.models.list().data]
+        oncelik = [
+            "llama-3.3-70b-versatile",
+            "openai/gpt-oss-120b",
+            "qwen/qwen3-32b",
+            "llama3-70b-8192",
+            "mixtral-8x7b-32768"
+        ]
+        for aday in oncelik:
+            if aday in modeller:
+                return aday
+        for m in modeller:
+            if "whisper" not in m and "guard" not in m and "tts" not in m:
+                return m
+    except Exception:
+        pass
+    return "llama-3.3-70b-versatile"
+
+secili_model = aktif_groq_modeli_bul(client)
+
+with st.container(border=True):
+    col_sel1, col_sel2 = st.columns([1, 2], gap="large")
+
+    with col_sel1:
+        veri_modu = st.radio(
+            "İnceleme Yöntemini Seçin:",
+            ["TİTCK Veri Setinden Seç (20 İlaç)", "Kendi Prospektüs Metnini Yapıştır"]
+        )
+
+    prospektus_metni = ""
+    secilen_ilac = "Özel Metin"
+
+    with col_sel2:
+        if veri_modu == "TİTCK Veri Setinden Seç (20 İlaç)":
+            if os.path.exists(ILAC_KLASORU):
+                dosyalar = sorted([
+                    f for f in os.listdir(ILAC_KLASORU)
+                    if f.endswith(".txt") and f != "bilgi.txt"
+                ])
+                if dosyalar:
+                    secilen_dosya = st.selectbox(
+                        "Resmi TİTCK Kullanma Talimatı Seçin:",
+                        dosyalar,
+                        format_func=lambda x: f"💊 {x.replace('.txt', '').replace('_', ' ').upper()}"
+                    )
+                    secilen_ilac = secilen_dosya.replace(".txt", "").replace("_", " ").upper()
+                    with open(os.path.join(ILAC_KLASORU, secilen_dosya), "r", encoding="utf-8") as f:
+                        prospektus_metni = f.read()
+                else:
+                    st.warning("Veri seti bulunamadı.")
+            else:
+                st.warning("'ilaclar' klasörü sunucuda bulunamadı.")
+        else:
+            prospektus_metni = st.text_area(
+                "TİTCK Kullanma Talimatı (KT) metnini buraya yapıştırın:",
+                height=140,
+                placeholder="İlacın resmi kullanma talimatı metnini buraya yapıştırın..."
+            )
+
+    with st.expander("📄 Resmi TİTCK Kaynak Metnini İncele"):
+        st.text(prospektus_metni if prospektus_metni else "Metin bekleniyor...")
+
+    analiz_baslat = st.button("🔍 Yapay Zekâ Özetini Oluştur ve Atlanan Kritik Kuralları Yakala", use_container_width=True)
+
+if analiz_baslat:
+    if not prospektus_metni.strip():
+        st.warning("Lütfen önce bir ilaç seçin veya prospektüs metni yapıştırın.")
+    else:
+        with st.spinner(f"🔍 {secilen_ilac} prospektüsü satır satır taranıyor, günlük yaşam kuralları ve atlanan riskler çıkarılıyor..."):
+            sistem_promptu = (
+                "Sen Türkiye İlaç ve Tıbbi Cihaz Kurumu (TİTCK) ve Türk Eczacıları Birliği (TEB) standartlarına göre çalışan, "
+                "hastalarla çok sade, net ve tamamen günlük bir Türkçe ile konuşan bir ilaç güvenlik denetçisisin.\n\n"
+                "DİL VE KISALIK KURALI:\n"
+                "- Asla ağır tıbbi terimler (miyopati, rabdomiyoliz, kontrendike, enterik kaplı formülasyon, hiperkalemi, gastrointestinal, laktik asidoz) KULLANMA.\n"
+                "- Hastanın günlük hayatında ne yapması veya ne yapmaması gerektiğini kısa, öz ve net cümlelerle anlat (her açıklama en fazla 2 cümle olsun).\n\n"
+                "GÖREVİN:\n"
+                "1. Sıradan bir yapay zekâ sohbet botunun hastaya vereceği gibi kısa, yüzeysel, 4 maddelik bir 'standart_ai_ozet_maddeleri' dizisi oluştur.\n"
+                "2. ORİJİNAL TİTCK PROSPEKTÜSÜNÜN TAMAMINI tarayarak, standart özette ATLANAN ancak hastanın günlük hayatında mutlaka bilmesi gereken kritik kuralları "
+                "(yiyecek/içecek yasakları, hapın kırılmaması/çiğnenmemesi, aç/tok durumu, güneş/araç yasağı, ameliyat/röntgen öncesi ara verme, hamilelik/hastalık yasakları, tedaviyi yarıda kesmeme) tek tek çıkar.\n\n"
+                "Çıktıyı SADECE şu geçerli JSON formatında ver:\n"
+                '{"standart_ai_ozet_maddeleri": ["Madde 1", "Madde 2", "Madde 3", "Madde 4"], '
+                '"gunluk_hayat_ozeti": "En önemli kuralı özetleyen 1-2 cümle.", '
+                '"risk_skoru": 85, '
+                '"genel_yorum": "Standart özetin neleri atladığını anlatan 2 cümle.", '
+                '"bulgular": [{"tip": "ATLANAN_RISK", "baslik": "Ünlemli başlık", "aciklama": "Sade açıklama", "kaynak_cumle": "Orijinal metinden alıntı"}]}\n\n'
+                "'tip' alanı sadece 'ATLANAN_RISK', 'CARPITILAN_BILGI' veya 'TEB_TITCK_UYARI' olabilir. En az 4, en fazla 5 bulgu üret."
+            )
+
+            try:
+                yanit = client.chat.completions.create(
+                    model=secili_model,
+                    messages=[
+                        {"role": "system", "content": sistem_promptu},
+                        {"role": "user", "content": f"İLAÇ ADI: {secilen_ilac}\n\nORİJİNAL TİTCK KULLANMA TALİMATI:\n\n{prospektus_metni[:24000]}"}
+                    ],
+                    response_format={"type": "json_object"},
+                    temperature=0.15
+                )
+                rapor = json.loads(yanit.choices[0].message.content)
+
+                st.markdown(f"<h3 style='color:#0F172A !important; margin-top:1rem;'>📊 {secilen_ilac} — Denetim ve Günlük Yaşam Güvenlik Raporu</h3>", unsafe_allow_html=True)
+
+                if rapor.get("gunluk_hayat_ozeti"):
+                    life_html = (
+                        '<div class="life-strip">'
+                        '<span class="life-strip-title">💡 Günlük Hayatınızda En Çok Dikkat Etmeniz Gereken Kural</span>'
+                        f'<span class="life-strip-body">{rapor.get("gunluk_hayat_ozeti")}</span>'
+                        '</div>'
+                    )
+                    st.markdown(life_html, unsafe_allow_html=True)
+
+                skor = rapor.get("risk_skoru", 80)
+                bulgu_sayisi = len(rapor.get("bulgular", []))
+                durum_etiketi = "Kritik Eksikler Tespit Edildi" if skor >= 60 else "Orta Düzey Bilgi Kaybı"
+
+                kpi_html = (
+                    '<div class="kpi-grid">'
+                    f'<div class="kpi-card"><span class="kpi-label">📉 Sessiz Bilgi Kaybı Risk Skoru</span><span class="kpi-value">{skor} / 100</span><span class="kpi-badge-red">↑ {durum_etiketi}</span></div>'
+                    f'<div class="kpi-card"><span class="kpi-label">🚨 Özette Atlanan Uyarı Sayısı</span><span class="kpi-value">{bulgu_sayisi} Hayati Nokta</span><span class="kpi-badge-red">Satır Arası Doğrulama</span></div>'
+                    '<div class="kpi-card"><span class="kpi-label">🏛️ Resmi Doğrulama Kaynağı</span><span class="kpi-value" style="font-size:1.45rem; padding-top:0.25rem;">TİTCK & TEB</span><span class="kpi-badge-teal">✓ Resmi Kullanma Talimatı</span></div>'
+                    '</div>'
+                )
+                st.markdown(kpi_html, unsafe_allow_html=True)
+
+                sol_kolon, sag_kolon = st.columns([1, 1.45], gap="large")
+
+                with sol_kolon:
+                    maddeler = rapor.get("standart_ai_ozet_maddeleri", [])
+                    maddeler_html = ""
+                    for idx, m in enumerate(maddeler, 1):
+                        temiz_m = str(m).lstrip("•-*0123456789. ").strip()
+                        maddeler_html += f'<div class="summary-item"><b>{idx}.</b> {temiz_m}</div>'
+
+                    sol_html = (
+                        '<div class="summary-box">'
+                        '<h4 style="margin-top:0; color:#0F172A !important;">🤖 Normal Yapay Zekâ Özeti (Sanı)</h4>'
+                        '<p style="font-size:0.88rem; color:#64748B !important; margin-bottom:1rem;">Sıradan bir sohbet botunun hastaya verdiği kısa özet:</p>'
+                        f'{maddeler_html}'
+                        f'<div class="auditor-note"><b style="color:#0F172A !important;">🔍 Denetçi Değerlendirmesi:</b><br>{rapor.get("genel_yorum", "")}</div>'
+                        '</div>'
+                    )
+                    st.markdown(sol_html, unsafe_allow_html=True)
+
+                with sag_kolon:
+                    kartlar_html = ""
+                    for b in rapor.get("bulgular", []):
+                        tip = b.get("tip", "ATLANAN_RISK")
+                        baslik = b.get("baslik", "")
+                        aciklama = b.get("aciklama", "")
+                        kaynak = b.get("kaynak_cumle", "")
+                        if tip == "ATLANAN_RISK":
+                            kartlar_html += (
+                                '<div class="alert-danger">'
+                                f'<span class="card-head">🚨 DİKKAT! ÖZETTE ATLANAN RİSK: {baslik}</span>'
+                                f'<div class="card-body">{aciklama}</div>'
+                                f'<div class="quote-box">📌 <b>Resmi TİTCK Prospektüs Kaynağı:</b> "{kaynak}"</div>'
+                                '</div>'
+                            )
+                        elif tip == "CARPITILAN_BILGI":
+                            kartlar_html += (
+                                '<div class="alert-warning">'
+                                f'<span class="card-head">⚠️ UNUTULAN KULLANIM KURALI: {baslik}</span>'
+                                f'<div class="card-body">{aciklama}</div>'
+                                f'<div class="quote-box">📌 <b>Resmi TİTCK Prospektüs Kaynağı:</b> "{kaynak}"</div>'
+                                '</div>'
+                            )
+                        else:
+                            kartlar_html += (
+                                '<div class="alert-info">'
+                                f'<span class="card-head">🏛️ TİTCK / TEB HAYATİ UYARISI: {baslik}</span>'
+                                f'<div class="card-body">{aciklama}</div>'
+                                f'<div class="quote-box">📌 <b>Resmi TİTCK Prospektüs Kaynağı:</b> "{kaynak}"</div>'
+                                '</div>'
+                            )
+
+                    sag_html = (
+                        '<div class="audit-wrapper">'
+                        '<h4 style="margin-top:0; color:#0F172A !important;">🛡️ Özette Atlanan Kritik Noktalar (Hakikat)</h4>'
+                        '<p style="font-size:0.88rem; color:#64748B !important; margin-bottom:1rem;">Normal yapay zekânın atladığı ancak ilacı kullanırken günlük hayatınızda mutlaka uymanız gereken kurallar:</p>'
+                        f'{kartlar_html}'
+                        '</div>'
+                    )
+                    st.markdown(sag_html, unsafe_allow_html=True)
+
+            except Exception as e:
+                st.error(f"Bir bağlantı sorunu oluştu: {e}")
+
+FOOTER_HTML = (
+    '<div style="text-align:center; padding:1.2rem; margin-top:1.5rem; color:#64748B !important; font-size:0.84rem; border-top:1px solid #CBD5E1;">'
+    '<b style="color:#0F172A !important;">Yasal ve Etik Sorumluluk Beyanı:</b> ProspekTest tıbbi tanı, tedavi veya reçete önerisi sunmaz. '
+    'Yapay zekâ özetlerinin orijinal TİTCK Kullanma Talimatları ile tutarlılığını denetleyen ve akılcı ilaç kullanımını destekleyen akademik bir doğrulama platformudur.'
+    '</div>'
+)
+st.markdown(FOOTER_HTML, unsafe_allow_html=True)
