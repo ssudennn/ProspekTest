@@ -209,12 +209,12 @@ CSS_STILI = """
     .summary-item {
         background-color: #F8FAFC;
         border-left: 3px solid #94A3B8;
-        padding: 0.85rem 1.05rem;
+        padding: 0.85rem 1rem;
         border-radius: 8px;
-        margin-bottom: 0.75rem;
+        margin-bottom: 0.72rem;
         font-size: 0.93rem;
         color: #1E293B !important;
-        line-height: 1.55;
+        line-height: 1.52;
     }
     .auditor-note {
         background-color: #F1F5F9;
@@ -223,7 +223,7 @@ CSS_STILI = """
         margin-top: 1rem;
         font-size: 0.9rem;
         color: #334155 !important;
-        line-height: 1.55;
+        line-height: 1.52;
     }
 
     .audit-wrapper {
@@ -351,27 +351,20 @@ def dinamik_risk_skoru_hesapla(bulgular, ai_tahmini):
     return hesaplanan
 
 @st.cache_data(ttl=3600)
-def hesaptaki_aktif_modelleri_al():
-    """Hesapta gerçekten erişilebilir olan modelleri otomatik listeler; 404 ihtimalini sıfırlar."""
+def hesaptaki_genis_limitli_modeller():
     try:
         c = Groq(api_key=api_key)
-        tum_modeller = [m.id for m in c.models.list().data]
-        yasakli = ("whisper", "guard", "tts", "orpheus", "playai")
-        uygunlar = [m for m in tum_modeller if not any(y in m.lower() for y in yasakli)]
-        oncelik = [
+        tum = [m.id for m in c.models.list().data]
+        tercih = [
             "llama-3.3-70b-versatile",
             "meta-llama/llama-4-scout-17b-16e-instruct",
             "meta-llama/llama-4-maverick-17b-128e-instruct",
-            "qwen/qwen3-32b",
-            "openai/gpt-oss-120b",
-            "openai/gpt-oss-20b"
+            "llama3-70b-8192",
+            "mixtral-8x7b-32768"
         ]
-        sirali = [m for m in oncelik if m in uygunlar]
-        for m in uygunlar:
-            if m not in sirali:
-                sirali.append(m)
-        if sirali:
-            return sirali
+        bulunanlar = [m for m in tercih if m in tum]
+        if bulunanlar:
+            return bulunanlar
     except Exception:
         pass
     return ["llama-3.3-70b-versatile"]
@@ -379,51 +372,46 @@ def hesaptaki_aktif_modelleri_al():
 @st.cache_data(ttl=3600, show_spinner=False)
 def prospektus_analiz_et(ilac_adi, metin_parcasi, metin_hash):
     yerel_client = Groq(api_key=api_key)
-    aktif_modeller = hesaptaki_aktif_modelleri_al()
+    modeller = hesaptaki_genis_limitli_modeller()
 
     sistem_promptu = (
-        "Sen Türkiye İlaç ve Tıbbi Cihaz Kurumu (TİTCK) ve Türk Eczacıları Birliği (TEB) standartlarına göre çalışan, "
-        "hastalarla çok sade, net ve günlük bir Türkçe ile konuşan bir ilaç güvenlik denetçisisin.\n\n"
-        "DİL KURALI:\n"
-        "- Asla ağır tıbbi terimler (miyopati, rabdomiyoliz, kontrendike, enterik kaplı formülasyon, hiperkalemi, gastrointestinal, laktik asidoz) KULLANMA.\n"
-        "- Hastanın günlük hayatında ne yapması veya ne yapmaması gerektiğini anlaşılır cümlelerle anlat.\n\n"
-        "GÖREVİN:\n"
-        "1. 'standart_ai_ozet_maddeleri': Gerçek bir yapay zekâ sohbet botunun hastaya vereceği gibi akıcı ve bilgilendirici 5 maddelik bir özet oluştur. "
-        "Her madde 2 cümle olsun (ilacın ne işe yaradığı, genel kullanım şekli, yaygın yan etkileri, saklama koşulları ve genel doktor uyarısını anlatsın; "
-        "ancak özel yiyecek/içecek etkileşimlerini, hapın bölünmemesi/çiğnenmemesi gibi ince kullanım yasaklarını ve özel risk kısıtlamalarını atlasın).\n"
-        "2. 'bulgular': ORİJİNAL TİTCK PROSPEKTÜSÜNÜ tarayarak, standart özette gerçekten ATLANAN kritik kuralları çıkar. "
-        "DİKKAT: Zorla sabit sayıda madde uydurma! Bu prospektüste gerçekten kaç tane önemli kural atlandıysa SADECE o kadar (örneğin 2, 3, 4 veya 6 adet) bulgu üret. "
-        "Basit bir ağrı kesicide daha az bulgu çıkarken, etkileşimi çok olan kalp/kan sulandırıcı/kolesterol ilaçlarında daha fazla bulgu çıkmalıdır.\n"
-        "3. 'risk_skoru': Atlanan bilgilerin hayati tehlikesine göre 20 ile 98 arasında gerçekçi ve ilaca özgü bir tam sayı puan ver.\n\n"
-        "Çıktıyı SADECE şu geçerli JSON formatında ver:\n"
-        '{"standart_ai_ozet_maddeleri": ["İlacın Kullanım Amacı: ...", "Genel Kullanım Şekli: ...", "Yaygın Yan Etkiler: ...", "Saklama Koşulları: ...", "Genel Hatırlatma: ..."], '
-        '"gunluk_hayat_ozeti": "En önemli kuralı özetleyen 1-2 cümle.", '
+        "Sen TİTCK ve TEB standartlarına göre çalışan, hastalarla sade günlük Türkçe konuşan bir ilaç güvenlik denetçisisin. "
+        "Ağır tıbbi terim kullanma.\n\n"
+        "GÖREV:\n"
+        "1. 'standart_ai_ozet_maddeleri': Gerçekçi bir yapay zekâ asistanının hastaya vereceği gibi dengeli ve bilgilendirici 5 maddelik bir özet yaz "
+        "(Kullanım Amacı, Genel Kullanım Şekli, Yaygın Yan Etkiler, Saklama Koşulları ve Genel Doktor Uyarısı). Her madde tam 2 cümle uzunluğunda ve akıcı olsun; ancak özel yiyecek/içecek yasaklarını, hapın kırılmaması gibi ince kullanım kurallarını ve özel risk kısıtlamalarını atlasın.\n"
+        "2. 'bulgular': Orijinal prospektüste olup özette ATLANAN kritik kuralları çıkar. Zorla sabit sayıda madde üretme; prospektüste gerçekten kaç tane önemli kural atlandıysa (2 ile 6 arası) SADECE o kadar bulgu yaz.\n"
+        "3. 'risk_skoru': Atlanan kuralların tehlikesine göre 20-98 arası gerçekçi puan ver.\n\n"
+        "SADECE geçerli JSON döndür:\n"
+        '{"standart_ai_ozet_maddeleri": ["Kullanım Amacı: ...", "Genel Kullanım Şekli: ...", "Yaygın Yan Etkiler: ...", "Saklama Koşulları: ...", "Genel Doktor Uyarısı: ..."], '
+        '"gunluk_hayat_ozeti": "En kritik kuralı özetleyen 1-2 cümle.", '
         '"risk_skoru": 0, '
-        '"genel_yorum": "Standart özetin neleri atladığını anlatan 2 cümle.", '
-        '"bulgular": [{"tip": "ATLANAN_RISK", "baslik": "Kısa uyarı başlığı", "aciklama": "Sade açıklama (1-2 cümle)", "kaynak_cumle": "Orijinal metinden birebir alıntı"}]}\n\n'
-        "'tip' alanı sadece 'ATLANAN_RISK', 'CARPITILAN_BILGI' veya 'TEB_TITCK_UYARI' olabilir."
+        '"genel_yorum": "Standart özetin neleri atladığını anlatan 2 cümlelik yorum.", '
+        '"bulgular": [{"tip": "ATLANAN_RISK", "baslik": "Kısa başlık", "aciklama": "Sade açıklama (1-2 cümle)", "kaynak_cumle": "Orijinal metinden kısa alıntı"}]}\n'
+        "'tip' sadece 'ATLANAN_RISK', 'CARPITILAN_BILGI' veya 'TEB_TITCK_UYARI' olabilir."
     )
 
-    son_hata = None
-    for model_adi in aktif_modeller[:4]:
-        try:
-            yanit = yerel_client.chat.completions.create(
-                model=model_adi,
-                messages=[
-                    {"role": "system", "content": sistem_promptu},
-                    {"role": "user", "content": f"İLAÇ ADI: {ilac_adi}\n\nORİJİNAL TİTCK KULLANMA TALİMATI:\n\n{metin_parcasi}"}
-                ],
-                response_format={"type": "json_object"},
-                temperature=0.2,
-                max_tokens=1500
-            )
-            icerik = yanit.choices[0].message.content
-            return json.loads(icerik)
-        except Exception as e:
-            son_hata = e
-            time.sleep(0.4)
-            continue
-    raise RuntimeError(f"Analiz servisi geçici olarak meşgul, lütfen tekrar deneyin. ({son_hata})")
+    for tur in range(3):
+        for model_adi in modeller:
+            try:
+                yanit = yerel_client.chat.completions.create(
+                    model=model_adi,
+                    messages=[
+                        {"role": "system", "content": sistem_promptu},
+                        {"role": "user", "content": f"İLAÇ: {ilac_adi}\n\nPROSPEKTÜS:\n{metin_parcasi}"}
+                    ],
+                    response_format={"type": "json_object"},
+                    temperature=0.2,
+                    max_tokens=1150
+                )
+                return json.loads(yanit.choices[0].message.content)
+            except Exception as e:
+                if "429" in str(e) or "rate_limit" in str(e).lower():
+                    time.sleep(2.0)
+                else:
+                    time.sleep(0.3)
+                continue
+    raise RuntimeError("Yoğunluk nedeniyle yanıt gecikti, lütfen tekrar tıklayın.")
 
 with st.container(border=True):
     col_sel1, col_sel2 = st.columns([1, 2], gap="large")
@@ -473,9 +461,9 @@ if analiz_baslat:
     if not prospektus_metni.strip():
         st.warning("Lütfen önce bir ilaç seçin veya prospektüs metni yapıştırın.")
     else:
-        with st.spinner(f"⚡ {secilen_ilac} prospektüsü hızla analiz ediliyor..."):
+        with st.spinner(f"⚡ {secilen_ilac} analiz ediliyor..."):
             try:
-                kirpilmis_metin = prospektus_metni[:5800]
+                kirpilmis_metin = prospektus_metni[:6000]
                 metin_hash = hashlib.md5(kirpilmis_metin.encode("utf-8")).hexdigest()
                 rapor = prospektus_analiz_et(secilen_ilac, kirpilmis_metin, metin_hash)
                 bulgular = rapor.get("bulgular", [])
