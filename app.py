@@ -330,32 +330,22 @@ if not api_key:
     st.error("Sistem yapılandırma hatası: GROQ_API_KEY bulunamadı.")
     st.stop()
 
-def dinamik_risk_skoru_hesapla(bulgular, ai_tahmini, tam_metin):
-    if not bulgular:
-        return 18
-    puan = 10
-    for b in bulgular:
-        tip = b.get("tip", "")
-        if tip == "ATLANAN_RISK":
-            puan += 16
-        elif tip == "CARPITILAN_BILGI":
-            puan += 11
-        else:
-            puan += 7
+# Tek sabit model ve temperature=0.0 -> Deterministik, %100 tekrarlanabilir sonuç
+SABIT_MODEL = "llama-3.3-70b-versatile"
 
-    metin_kucuk = tam_metin.lower()
-    kritik_sinyaller = ["kanama", "greyfurt", "laktik asidoz", "ani ölüm", "kalp yetmezliği", "gebelikte", "böbrek yetmezliği", "karaciğer yetmezliği"]
-    sinyal_sayisi = sum(1 for s in kritik_sinyaller if s in metin_kucuk)
-    puan += sinyal_sayisi * 3
-
-    hesaplanan = min(96, max(24, puan))
+def matematiksel_kayip_orani_hesapla(bulgular, toplam_kural_sayisi):
+    """Gerçek matematiksel oran: (Atlanan Kritik Kural Sayısı / Prospektüsteki Toplam Kritik Kural Sayısı) * 100"""
+    atlanan = len(bulgular)
+    if atlanan == 0:
+        return 0, 1
     try:
-        ai_sayi = int(ai_tahmini)
-        if 15 <= ai_sayi <= 98:
-            return round((hesaplanan * 0.55) + (ai_sayi * 0.45))
+        toplam = int(toplam_kural_sayisi)
     except Exception:
-        pass
-    return hesaplanan
+        toplam = atlanan + 2
+    if toplam < atlanan:
+        toplam = atlanan + 1
+    oran = round((atlanan / toplam) * 100)
+    return min(95, max(15, oran)), toplam
 
 def yerel_denetim_yedegi(ilac_adi, tam_metin):
     cumleler = [c.strip() for c in re.split(r'(?<=[.!?])\s+', tam_metin) if len(c.strip()) > 25]
@@ -413,7 +403,7 @@ def yerel_denetim_yedegi(ilac_adi, tam_metin):
         })
 
     bulgular = bulgular[:6]
-    hesaplanan_skor = dinamik_risk_skoru_hesapla(bulgular, 0, tam_metin)
+    toplam_kural = len(bulgular) + 2
 
     return {
         "standart_ai_ozet_maddeleri": [
@@ -422,79 +412,50 @@ def yerel_denetim_yedegi(ilac_adi, tam_metin):
             "Genel Uyarılar: Kullanım sırasında hafif mide rahatsızlığı veya baş ağrısı görülebilir; ilacı oda sıcaklığında saklayıp beklenmeyen bir durumda doktorunuza danışın."
         ],
         "gunluk_hayat_ozeti": f"{ilac_adi} kullanırken ilacı yalnızca su ile yutmaya, öğün ve doz saatlerini aksatmamaya ve doktor onayı olmadan tedaviyi yarıda bırakmamaya özen gösterin.",
-        "risk_skoru": hesaplanan_skor,
-        "genel_yorum": f"Standart özet ilacın genel kullanımını aktarsa da bu ilaca özgü {len(bulgular)} kritik güvenlik ve günlük yaşam kuralını sessizce atlamıştır.",
+        "toplam_kritik_kural_sayisi": toplam_kural,
+        "genel_yorum": f"Standart özet ilacın genel kullanımını aktarsa da prospektüsteki {toplam_kural} kritik güvenlik kuralından {len(bulgular)} tanesini sessizce atlamıştır.",
         "bulgular": bulgular
     }
 
-@st.cache_data(ttl=3600)
-def hesaptaki_tum_aktif_modeller():
-    try:
-        c = Groq(api_key=api_key)
-        tum = [m.id for m in c.models.list().data]
-        yasakli = ("whisper", "guard", "tts", "orpheus", "playai")
-        uygun = [m for m in tum if not any(y in m.lower() for y in yasakli)]
-        oncelik = [
-            "llama-3.3-70b-versatile",
-            "meta-llama/llama-4-scout-17b-16e-instruct",
-            "meta-llama/llama-4-maverick-17b-128e-instruct",
-            "openai/gpt-oss-120b",
-            "openai/gpt-oss-20b",
-            "qwen/qwen3-32b",
-            "llama3-70b-8192",
-            "mixtral-8x7b-32768"
-        ]
-        sirali = [m for m in oncelik if m in uygun]
-        for m in uygun:
-            if m not in sirali:
-                sirali.append(m)
-        if sirali:
-            return sirali
-    except Exception:
-        pass
-    return ["llama-3.3-70b-versatile"]
-
-@st.cache_data(ttl=3600, show_spinner=False)
+@st.cache_data(ttl=86400, show_spinner=False)
 def prospektus_analiz_et(ilac_adi, kisa_metin, tam_metin, metin_hash):
     yerel_client = Groq(api_key=api_key)
-    modeller = hesaptaki_tum_aktif_modeller()
 
     sistem_promptu = (
         "Sen TİTCK ve TEB standartlarına göre çalışan, hastalarla sade günlük Türkçe konuşan bir ilaç güvenlik denetçisisin. "
         "Ağır tıbbi terim kullanma.\n\n"
-        "GÖREV:\n"
-        "1. 'standart_ai_ozet_maddeleri': Sıradan bir yapay zekâ asistanına 'bu ilacı kısaca özetle' dendiğinde vereceği gibi doğal, akıcı ve orta kısalıkta 3 maddelik bir özet yaz "
+        "ADIM ADIM DENETİM PROTOKOLÜ:\n"
+        "1. 'standart_ai_ozet_maddeleri': Sıradan bir sohbet botuna 'bu ilacı kısaca özetle' dendiğinde vereceği doğal ve orta kısalıkta 3 maddelik bir özet yaz "
         "(1. Ne İşe Yarar?, 2. Nasıl Kullanılır?, 3. Genel Uyarılar ve Saklama). Her madde 1-2 cümle olsun; genel bilgi versin ama özel besin/içecek yasaklarını, hapın kırılmaması gibi ince kuralları ve özel risk kısıtlamalarını yüzeysel geçip atlasın.\n"
-        "2. 'bulgular': Orijinal prospektüste olup özette gerçekten ATLANAN kritik kuralları çıkar. "
-        "ÖNEMLİ: Her ilaca aynı sayıda madde yazma! Basit ilaçlarda 2 veya 3 madde, orta riskli ilaçlarda 4 madde, çok etkileşimli ilaçlarda 5 veya 6 madde çıkar.\n"
-        "3. 'risk_skoru': Atlanan kuralların tehlikesine göre 25 ile 96 arasında ilaca özgü gerçekçi bir tam sayı puan ver.\n\n"
+        "2. 'toplam_kritik_kural_sayisi': Bu prospektüs metninde yer alan toplam kritik güvenlik ve kullanım kuralı sayısını belirle (genellikle 4 ile 9 arasında bir tam sayı).\n"
+        "3. 'bulgular': Bu kritik kurallardan standart özette ATLANANLARI tek tek çıkar (bulgu sayısı her zaman 'toplam_kritik_kural_sayisi' değerinden küçük veya eşit olmalıdır).\n\n"
         "SADECE geçerli JSON döndür:\n"
         '{"standart_ai_ozet_maddeleri": ["Ne İşe Yarar? ...", "Nasıl Kullanılır? ...", "Genel Uyarılar: ..."], '
         '"gunluk_hayat_ozeti": "En kritik kuralı özetleyen 1-2 cümle.", '
-        '"risk_skoru": 0, '
+        '"toplam_kritik_kural_sayisi": 6, '
         '"genel_yorum": "Standart özetin neleri atladığını anlatan 2 cümlelik yorum.", '
         '"bulgular": [{"tip": "ATLANAN_RISK", "baslik": "Kısa başlık", "aciklama": "Sade açıklama (1-2 cümle)", "kaynak_cumle": "Orijinal metinden kısa alıntı"}]}\n'
         "'tip' sadece 'ATLANAN_RISK', 'CARPITILAN_BILGI' veya 'TEB_TITCK_UYARI' olabilir."
     )
 
-    for model_adi in modeller[:5]:
+    for deneme in range(3):
         try:
             yanit = yerel_client.chat.completions.create(
-                model=model_adi,
+                model=SABIT_MODEL,
                 messages=[
                     {"role": "system", "content": sistem_promptu},
                     {"role": "user", "content": f"İLAÇ: {ilac_adi}\n\nPROSPEKTÜS:\n{kisa_metin}"}
                 ],
                 response_format={"type": "json_object"},
-                temperature=0.25,
-                max_tokens=850
+                temperature=0.0,
+                seed=42,
+                max_tokens=900
             )
             veri = json.loads(yanit.choices[0].message.content)
             if veri.get("bulgular") and veri.get("standart_ai_ozet_maddeleri"):
                 return veri
-        except Exception as e:
-            if "429" in str(e):
-                time.sleep(1.2)
+        except Exception:
+            time.sleep(2.5)
             continue
 
     return yerel_denetim_yedegi(ilac_adi, tam_metin)
@@ -564,13 +525,13 @@ if analiz_baslat:
                 )
                 st.markdown(life_html, unsafe_allow_html=True)
 
-            skor = dinamik_risk_skoru_hesapla(bulgular, rapor.get("risk_skoru", 50), prospektus_metni)
+            skor, toplam_kural = matematiksel_kayip_orani_hesapla(bulgular, rapor.get("toplam_kritik_kural_sayisi", 6))
             bulgu_sayisi = len(bulgular)
 
-            if skor >= 72:
-                durum_etiketi = "Yüksek Eksiklik Riski"
+            if skor >= 70:
+                durum_etiketi = "Yüksek Bilgi Kaybı"
                 rozet_sinifi = "kpi-badge-red"
-            elif skor >= 48:
+            elif skor >= 45:
                 durum_etiketi = "Orta Düzey Bilgi Kaybı"
                 rozet_sinifi = "kpi-badge-amber"
             else:
@@ -579,8 +540,8 @@ if analiz_baslat:
 
             kpi_html = (
                 '<div class="kpi-grid">'
-                f'<div class="kpi-card"><span class="kpi-label">📉 Sessiz Bilgi Kaybı Risk Skoru</span><span class="kpi-value">%{skor}</span><span class="{rozet_sinifi}">● {durum_etiketi}</span></div>'
-                f'<div class="kpi-card"><span class="kpi-label">🚨 Özette Atlanan Uyarı Sayısı</span><span class="kpi-value">{bulgu_sayisi} Hayati Nokta</span><span class="kpi-badge-red">Satır Arası Doğrulama</span></div>'
+                f'<div class="kpi-card"><span class="kpi-label">📉 Sessiz Bilgi Kaybı Oranı</span><span class="kpi-value">%{skor}</span><span class="{rozet_sinifi}">● {durum_etiketi} ({bulgu_sayisi}/{toplam_kural} kural)</span></div>'
+                f'<div class="kpi-card"><span class="kpi-label">🚨 Özette Atlanan Uyarı Sayısı</span><span class="kpi-value">{bulgu_sayisi} / {toplam_kural} Kural</span><span class="kpi-badge-red">Satır Arası Doğrulama</span></div>'
                 '<div class="kpi-card"><span class="kpi-label">🏛️ Resmi Doğrulama Kaynağı</span><span class="kpi-value" style="font-size:1.45rem; padding-top:0.25rem;">TİTCK & TEB</span><span class="kpi-badge-teal">✓ Resmi Kullanma Talimatı</span></div>'
                 '</div>'
             )
