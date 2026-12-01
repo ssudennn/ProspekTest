@@ -350,13 +350,36 @@ def dinamik_risk_skoru_hesapla(bulgular, ai_tahmini):
         pass
     return hesaplanan
 
+@st.cache_data(ttl=3600)
+def hesaptaki_aktif_modelleri_al():
+    """Hesapta gerçekten erişilebilir olan modelleri otomatik listeler; 404 ihtimalini sıfırlar."""
+    try:
+        c = Groq(api_key=api_key)
+        tum_modeller = [m.id for m in c.models.list().data]
+        yasakli = ("whisper", "guard", "tts", "orpheus", "playai")
+        uygunlar = [m for m in tum_modeller if not any(y in m.lower() for y in yasakli)]
+        oncelik = [
+            "llama-3.3-70b-versatile",
+            "meta-llama/llama-4-scout-17b-16e-instruct",
+            "meta-llama/llama-4-maverick-17b-128e-instruct",
+            "qwen/qwen3-32b",
+            "openai/gpt-oss-120b",
+            "openai/gpt-oss-20b"
+        ]
+        sirali = [m for m in oncelik if m in uygunlar]
+        for m in uygunlar:
+            if m not in sirali:
+                sirali.append(m)
+        if sirali:
+            return sirali
+    except Exception:
+        pass
+    return ["llama-3.3-70b-versatile"]
+
 @st.cache_data(ttl=3600, show_spinner=False)
 def prospektus_analiz_et(ilac_adi, metin_parcasi, metin_hash):
     yerel_client = Groq(api_key=api_key)
-    yedek_modeller = [
-        "llama-3.3-70b-versatile",
-        "llama-3.1-8b-instant"
-    ]
+    aktif_modeller = hesaptaki_aktif_modelleri_al()
 
     sistem_promptu = (
         "Sen Türkiye İlaç ve Tıbbi Cihaz Kurumu (TİTCK) ve Türk Eczacıları Birliği (TEB) standartlarına göre çalışan, "
@@ -382,25 +405,24 @@ def prospektus_analiz_et(ilac_adi, metin_parcasi, metin_hash):
     )
 
     son_hata = None
-    for model_adi in yedek_modeller:
-        for deneme in range(2):
-            try:
-                yanit = yerel_client.chat.completions.create(
-                    model=model_adi,
-                    messages=[
-                        {"role": "system", "content": sistem_promptu},
-                        {"role": "user", "content": f"İLAÇ ADI: {ilac_adi}\n\nORİJİNAL TİTCK KULLANMA TALİMATI:\n\n{metin_parcasi}"}
-                    ],
-                    response_format={"type": "json_object"},
-                    temperature=0.2,
-                    max_tokens=1600
-                )
-                icerik = yanit.choices[0].message.content
-                return json.loads(icerik)
-            except Exception as e:
-                son_hata = e
-                time.sleep(0.5)
-                continue
+    for model_adi in aktif_modeller[:4]:
+        try:
+            yanit = yerel_client.chat.completions.create(
+                model=model_adi,
+                messages=[
+                    {"role": "system", "content": sistem_promptu},
+                    {"role": "user", "content": f"İLAÇ ADI: {ilac_adi}\n\nORİJİNAL TİTCK KULLANMA TALİMATI:\n\n{metin_parcasi}"}
+                ],
+                response_format={"type": "json_object"},
+                temperature=0.2,
+                max_tokens=1500
+            )
+            icerik = yanit.choices[0].message.content
+            return json.loads(icerik)
+        except Exception as e:
+            son_hata = e
+            time.sleep(0.4)
+            continue
     raise RuntimeError(f"Analiz servisi geçici olarak meşgul, lütfen tekrar deneyin. ({son_hata})")
 
 with st.container(border=True):
@@ -453,7 +475,7 @@ if analiz_baslat:
     else:
         with st.spinner(f"⚡ {secilen_ilac} prospektüsü hızla analiz ediliyor..."):
             try:
-                kirpilmis_metin = prospektus_metni[:8500]
+                kirpilmis_metin = prospektus_metni[:5800]
                 metin_hash = hashlib.md5(kirpilmis_metin.encode("utf-8")).hexdigest()
                 rapor = prospektus_analiz_et(secilen_ilac, kirpilmis_metin, metin_hash)
                 bulgular = rapor.get("bulgular", [])
