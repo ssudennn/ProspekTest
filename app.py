@@ -197,21 +197,21 @@ CSS_STILI = """
     .summary-item {
         background-color: #F8FAFC;
         border-left: 3px solid #94A3B8;
-        padding: 0.75rem 1rem;
+        padding: 0.85rem 1.05rem;
         border-radius: 8px;
-        margin-bottom: 0.65rem;
-        font-size: 0.94rem;
+        margin-bottom: 0.75rem;
+        font-size: 0.93rem;
         color: #1E293B !important;
-        line-height: 1.5;
+        line-height: 1.55;
     }
     .auditor-note {
         background-color: #F1F5F9;
-        padding: 0.9rem 1rem;
+        padding: 0.95rem 1.05rem;
         border-radius: 10px;
         margin-top: 1rem;
         font-size: 0.9rem;
         color: #334155 !important;
-        line-height: 1.5;
+        line-height: 1.55;
     }
 
     .audit-wrapper {
@@ -394,19 +394,21 @@ if analiz_baslat:
             sistem_promptu = (
                 "Sen Türkiye İlaç ve Tıbbi Cihaz Kurumu (TİTCK) ve Türk Eczacıları Birliği (TEB) standartlarına göre çalışan, "
                 "hastalarla çok sade, net ve tamamen günlük bir Türkçe ile konuşan bir ilaç güvenlik denetçisisin.\n\n"
-                "DİL VE KISALIK KURALI:\n"
+                "DİL KURALI:\n"
                 "- Asla ağır tıbbi terimler (miyopati, rabdomiyoliz, kontrendike, enterik kaplı formülasyon, hiperkalemi, gastrointestinal, laktik asidoz) KULLANMA.\n"
-                "- Hastanın günlük hayatında ne yapması veya ne yapmaması gerektiğini kısa, öz ve net cümlelerle anlat (her açıklama en fazla 2 cümle olsun).\n\n"
+                "- Hastanın günlük hayatında ne yapması veya ne yapmaması gerektiğini net ve anlaşılır cümlelerle anlat.\n\n"
                 "GÖREVİN:\n"
-                "1. Sıradan bir yapay zekâ sohbet botunun hastaya vereceği gibi kısa, yüzeysel, 4 maddelik bir 'standart_ai_ozet_maddeleri' dizisi oluştur.\n"
-                "2. ORİJİNAL TİTCK PROSPEKTÜSÜNÜN TAMAMINI tarayarak, standart özette ATLANAN ancak hastanın günlük hayatında mutlaka bilmesi gereken kritik kuralları "
+                "1. 'standart_ai_ozet_maddeleri': Gerçek hayattaki standart bir yapay zekâ sohbet botunun hastaya vereceği gibi akıcı, doyurucu ve bilgilendirici 5 maddelik bir özet oluştur. "
+                "Her madde 2-3 cümlelik gerçekçi bir açıklama içersin (ilacın ne işe yaradığı, genel doz/kullanım şekli, olası yaygın yan etkileri ve oda sıcaklığında saklama koşulları gibi genel bilgileri anlatsın; "
+                "ancak özel yiyecek/içecek etkileşimlerini, hapın bölünmemesi/çiğnenmemesi gibi ince kullanım yasaklarını ve özel risk kısıtlamalarını yüzeysel geçsin veya atlasın).\n"
+                "2. 'bulgular': ORİJİNAL TİTCK PROSPEKTÜSÜNÜN TAMAMINI tarayarak, standart özette ATLANAN ancak hastanın günlük hayatında mutlaka bilmesi gereken kritik kuralları "
                 "(yiyecek/içecek yasakları, hapın kırılmaması/çiğnenmemesi, aç/tok durumu, güneş/araç yasağı, ameliyat/röntgen öncesi ara verme, hamilelik/hastalık yasakları, tedaviyi yarıda kesmeme) tek tek çıkar.\n\n"
                 "Çıktıyı SADECE şu geçerli JSON formatında ver:\n"
-                '{"standart_ai_ozet_maddeleri": ["Madde 1", "Madde 2", "Madde 3", "Madde 4"], '
+                '{"standart_ai_ozet_maddeleri": ["İlacın Kullanım Amacı: ...", "Genel Kullanım Şekli: ...", "Yaygın Yan Etkiler: ...", "Saklama Koşulları: ...", "Genel Hatırlatma: ..."], '
                 '"gunluk_hayat_ozeti": "En önemli kuralı özetleyen 1-2 cümle.", '
                 '"risk_skoru": 85, '
-                '"genel_yorum": "Standart özetin neleri atladığını anlatan 2 cümle.", '
-                '"bulgular": [{"tip": "ATLANAN_RISK", "baslik": "Ünlemli başlık", "aciklama": "Sade açıklama", "kaynak_cumle": "Orijinal metinden alıntı"}]}\n\n'
+                '"genel_yorum": "Standart özetin genel bilgileri verse de hangi kritik günlük hayat kurallarını atladığını anlatan 2 cümle.", '
+                '"bulgular": [{"tip": "ATLANAN_RISK", "baslik": "Ünlemli başlık", "aciklama": "Sade açıklama (1-2 cümle)", "kaynak_cumle": "Orijinal metinden alıntı"}]}\n\n'
                 "'tip' alanı sadece 'ATLANAN_RISK', 'CARPITILAN_BILGI' veya 'TEB_TITCK_UYARI' olabilir. En az 4, en fazla 5 bulgu üret."
             )
 
@@ -458,7 +460,7 @@ if analiz_baslat:
                     sol_html = (
                         '<div class="summary-box">'
                         '<h4 style="margin-top:0; color:#0F172A !important;">🤖 Normal Yapay Zekâ Özeti (Sanı)</h4>'
-                        '<p style="font-size:0.88rem; color:#64748B !important; margin-bottom:1rem;">Sıradan bir sohbet botunun hastaya verdiği kısa özet:</p>'
+                        '<p style="font-size:0.88rem; color:#64748B !important; margin-bottom:1rem;">Standart bir sohbet botunun hastaya verdiği genel ve akıcı özet:</p>'
                         f'{maddeler_html}'
                         f'<div class="auditor-note"><b style="color:#0F172A !important;">🔍 Denetçi Değerlendirmesi:</b><br>{rapor.get("genel_yorum", "")}</div>'
                         '</div>'
