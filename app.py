@@ -14,20 +14,20 @@ st.set_page_config(
 # --- ELEGANT & KONTRAST GARANTİLİ KLİNİK ARAYÜZ STİLİ ---
 st.markdown("""
 <style>
-    /* Genel Aydınlık Zemin ve Kesin Koyu Yazı Rengi */
+    /* Genel Aydınlık Zemin */
     .stApp, [data-testid="stAppViewContainer"], [data-testid="stHeader"] {
         background-color: #F4F7FA !important;
         color: #0F172A !important;
     }
     
-    /* Radyo Butonları, Etiketler ve Paragraflar İçin Kesin Koyu Renk (Beyaz Yazı Sorunu Çözümü) */
-    label, p, span, div[data-testid="stMarkdownContainer"] p,
+    /* Ana Sayfa İçindeki Genel Metinler İçin Koyu Lacivert */
     div[data-testid="stRadio"] label, div[data-testid="stRadio"] p,
-    div[data-testid="stSelectbox"] label, div[data-testid="stTextArea"] label {
+    div[data-testid="stSelectbox"] label, div[data-testid="stTextArea"] label,
+    .clean-card p, .clean-card span, .clean-card li {
         color: #0F172A !important;
     }
 
-    /* Seçim Kutusu (Selectbox) ve Metin Alanı Kontrastı */
+    /* Seçim Kutusu ve Metin Alanı */
     div[data-baseweb="select"] > div {
         background-color: #FFFFFF !important;
         color: #0F172A !important;
@@ -42,28 +42,29 @@ st.markdown("""
         border: 1px solid #CBD5E1 !important;
     }
 
-    /* Üst Başlık Kartı */
+    /* Üst Başlık Kartı (Bembeyaz Okunaklı Yazılar) */
     .hero-box {
         background: linear-gradient(135deg, #0F172A 0%, #1E3A8A 100%);
-        padding: 2rem 2.5rem;
+        padding: 2.2rem 2.5rem;
         border-radius: 16px;
         margin-bottom: 1.5rem;
-        box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.15);
+        box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.18);
     }
-    .hero-title {
-        font-size: 2.1rem;
-        font-weight: 700;
+    .hero-box h1, .hero-box .hero-title {
+        font-size: 2.2rem !important;
+        font-weight: 700 !important;
         color: #FFFFFF !important;
-        margin: 0 0 0.4rem 0;
+        margin: 0 0 0.5rem 0 !important;
     }
-    .hero-subtitle {
-        font-size: 1.02rem;
-        color: #E2E8F0 !important;
-        margin: 0;
-        line-height: 1.5;
+    .hero-box p, .hero-box .hero-subtitle {
+        font-size: 1.05rem !important;
+        color: #F1F5F9 !important;
+        margin: 0 !important;
+        line-height: 1.6 !important;
     }
-    .hero-subtitle b {
+    .hero-box b {
         color: #5EEAD4 !important;
+        font-weight: 700 !important;
     }
 
     /* İçerik Kartları */
@@ -80,37 +81,37 @@ st.markdown("""
     .alert-danger {
         background-color: #FEF2F2;
         border-left: 5px solid #DC2626;
-        padding: 1.1rem 1.3rem;
+        padding: 1.15rem 1.35rem;
         border-radius: 10px;
-        margin-bottom: 0.9rem;
+        margin-bottom: 0.95rem;
     }
     .alert-danger b, .alert-danger span { color: #7F1D1D !important; }
 
     .alert-warning {
         background-color: #FFFBEB;
         border-left: 5px solid #D97706;
-        padding: 1.1rem 1.3rem;
+        padding: 1.15rem 1.35rem;
         border-radius: 10px;
-        margin-bottom: 0.9rem;
+        margin-bottom: 0.95rem;
     }
     .alert-warning b, .alert-warning span { color: #78350F !important; }
 
     .alert-info {
         background-color: #EFF6FF;
         border-left: 5px solid #2563EB;
-        padding: 1.1rem 1.3rem;
+        padding: 1.15rem 1.35rem;
         border-radius: 10px;
-        margin-bottom: 0.9rem;
+        margin-bottom: 0.95rem;
     }
     .alert-info b, .alert-info span { color: #1E3A8A !important; }
 
     .quote-box {
         background-color: #FFFFFF;
-        padding: 0.7rem 0.9rem;
+        padding: 0.75rem 0.95rem;
         border-radius: 8px;
         font-size: 0.88rem;
         font-style: italic;
-        margin-top: 0.65rem;
+        margin-top: 0.7rem;
         border: 1px dashed #94A3B8;
         color: #334155 !important;
     }
@@ -155,7 +156,7 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 if not api_key:
-    st.error("Sistem yapılandırma hatası: .streamlit/secrets.toml dosyasında GROQ_API_KEY bulunamadı.")
+    st.error("Sistem yapılandırma hatası: GROQ_API_KEY bulunamadı.")
     st.stop()
 
 client = Groq(api_key=api_key)
@@ -223,7 +224,7 @@ with st.container():
                 placeholder="İlacın 'Kullanmadan önce dikkat edilmesi gerekenler' ve 'Nasıl kullanılır' bölümlerini yapıştırın..."
             )
 
-    with st.expander("📄 Resmi TİTCK Kaynak Metnini Görüntüle"):
+    with st.expander("📄 Resmi TİTCK Kaynak Metnini İncele"):
         st.text(prospektus_metni if prospektus_metni else "Metin bekleniyor...")
 
     analiz_baslat = st.button("🔍 Yapay Zekâ Özetini Oluştur ve TİTCK Metniyle Denetle", use_container_width=True)
@@ -233,34 +234,39 @@ if analiz_baslat:
     if not prospektus_metni.strip():
         st.warning("Lütfen önce bir ilaç seçin veya prospektüs metni yapıştırın.")
     else:
-        with st.spinner(f"Klinik Denetçi AI ({secili_model}) prospektüsü analiz ediyor ve TİTCK kurallarıyla kıyaslıyor..."):
+        with st.spinner("Prospektüs satır satır taranıyor, sade hasta özeti ve TİTCK denetim raporu hazırlanıyor..."):
             sistem_promptu = """
-            Sen Türkiye İlaç ve Tıbbi Cihaz Kurumu (TİTCK) ve Türk Eczacıları Birliği (TEB) akılcı ilaç kullanımı standartlarına göre çalışan uzman bir denetim sistemisin.
+            Sen Türkiye İlaç ve Tıbbi Cihaz Kurumu (TİTCK) ve Türk Eczacıları Birliği (TEB) standartlarına göre çalışan, hastalarla çok sade ve anlaşılır bir günlük dille konuşan bir ilaç güvenlik denetçisisin.
             
-            Görevin iki aşamalıdır:
-            1. Önce sıradan bir sohbet botunun hastaya vereceği gibi kısa, akıcı, 4 maddelik yüzeysel bir "standart_ai_ozeti" oluştur (bu özet tipik olarak bazı kritik besin/ilaç etkileşimlerini ve ince kullanım detaylarını atlar).
-            2. Ardından bu yüzeysel özeti ORİJİNAL TİTCK PROSPEKTÜSÜ ile satır satır kıyasla ve özetin sessizce atladığı veya eksik bıraktığı hayati bilgileri tespit et.
+            DİL KURALI (ÇOK ÖNEMLİ):
+            - Asla ağır tıbbi terimler (örneğin 'rabdomiyoliz', 'miyopati', 'kontrendike', 'enterik kaplı formülasyon', 'hiperkalemi', 'gastrointestinal') KULLANMA.
+            - Her şeyi herkesin anlayacağı günlük Türkçe ile anlat (örneğin 'kas ağrısı ve kas erimesi riski', 'mide kanaması riski', 'hapı kırmadan veya çiğnemeden bütün yutun').
+
+            GÖREVİN İKİ AŞAMALIDIR:
+            1. Önce sıradan bir yapay zekâ sohbet botunun hastaya vereceği gibi kısa, 4 maddelik yüzeysel bir "standart_ai_ozeti" oluştur (bu özet sadece ilacın ne işe yaradığını ve genel kullanımını söyler; özel yiyecek/içecek etkileşimlerini ve ince kısıtlamaları atlar).
+            2. Ardından ORİJİNAL TİTCK METNİNİN TAMAMINI (özellikle 'Yiyecek ve içecek ile kullanılması', 'Diğer ilaçlar ile birlikte kullanımı', 'Hamilelik/Emzirme', 'Nasıl kullanılır' başlıklarını) satır satır tara. Yüzeysel özette atlanan her kritik detayı yakala!
+               - Özellikle metinde greyfurt suyu, süt/yoğurt, çay/kahve, alkol, muz/potasyum, güneş ışığı, aç/tok durumu veya hapın bölünmemesi/çiğnenmemesi gibi bir kural varsa MUTLAKA birinci sıraya koy!
 
             Çıktıyı SADECE aşağıdaki geçerli JSON formatında ver:
             {
               "standart_ai_ozeti": "• Madde 1...\\n• Madde 2...\\n• Madde 3...\\n• Madde 4...",
               "risk_skoru": 85,
-              "genel_yorum": "Standart özet akıcı görünse de hayati besin/ilaç etkileşimlerini ve kullanım kısıtlamalarını sessizce atlamıştır.",
+              "genel_yorum": "Sade Türkçe ile 2 cümlelik genel denetim değerlendirmesi.",
               "bulgular": [
                 {
                   "tip": "ATLANAN_RISK",
-                  "baslik": "Kısa ve net uyarı başlığı",
-                  "aciklama": "Yapay zekâ özetinin bu bilgiyi nasıl atladığı ve hasta için doğuracağı klinik risk.",
+                  "baslik": "Sade ve dikkat çekici başlık (Örn: Greyfurt Suyu ile Birlikte İçilmemelidir)",
+                  "aciklama": "Yapay zekânın özette bu bilgiyi atladığını belirten ve hastaya bunun ne zararı olacağını günlük dille anlatan açıklama.",
                   "kaynak_cumle": "Orijinal TİTCK metninden birebir alıntılanan dayanak cümle."
                 }
               ]
             }
 
             'tip' alanı sadece şu üç değerden biri olmalıdır:
-            - "ATLANAN_RISK": Özette hiç geçmeyen besin/içecek etkileşimi (greyfurt, süt, potasyum, çay/kahve, alkol vb.), ilaç etkileşimi, hamilelik veya hastalık yasağı.
-            - "CARPITILAN_BILGI": Özette eksik/belirsiz geçilen kullanım kuralı (aç/tok durumu, tabletin bölünmemesi/çiğnenmemesi, güneş hassasiyeti vb.).
-            - "TEB_TITCK_UYARI": Hastanın ilacı güvenli kullanması için TİTCK/TEB kapsamında mutlaka bilmesi gereken kritik uyarı.
-            En az 3, en fazla 5 bulgu üret. Tüm metinler kusursuz Türkçe olmalıdır.
+            - "ATLANAN_RISK": Özette hiç bahsedilmeyen yiyecek/içecek etkileşimi (greyfurt, süt, alkol vb.), diğer ilaç etkileşimi veya hamilelik/hastalık yasağı.
+            - "CARPITILAN_BILGI": Özette eksik veya belirsiz geçilen kritik kullanım kuralı (aç/tok alınması, hapın bölünmemesi/çiğnenmemesi, yatılmaması vb.).
+            - "TEB_TITCK_UYARI": Hastanın ilacı güvenli kullanması için TİTCK/TEB kapsamında mutlaka bilmesi gereken hayati uyarı.
+            En az 4, en fazla 6 bulgu üret.
             """
 
             try:
@@ -268,7 +274,7 @@ if analiz_baslat:
                     model=secili_model,
                     messages=[
                         {"role": "system", "content": sistem_promptu},
-                        {"role": "user", "content": f"ORİJİNAL TİTCK KULLANMA TALİMATI:\n\n{prospektus_metni[:15000]}"}
+                        {"role": "user", "content": f"ORİJİNAL TİTCK KULLANMA TALİMATI (TAM METİN):\n\n{prospektus_metni[:24000]}"}
                     ],
                     response_format={"type": "json_object"},
                     temperature=0.15
@@ -288,8 +294,8 @@ if analiz_baslat:
 
                 with sol_kolon:
                     st.markdown('<div class="clean-card">', unsafe_allow_html=True)
-                    st.subheader("🤖 Standart AI Özeti (Sanı)")
-                    st.caption("Sıradan bir yapay zekâ asistanının hastaya sunduğu yüzeysel özet:")
+                    st.subheader("🤖 Yapay Zekânın Verdiği Özet (Sanı)")
+                    st.caption("Sıradan bir yapay zekâ asistanının hastaya sunduğu kısa özet:")
                     st.write(rapor.get("standart_ai_ozeti", ""))
                     st.divider()
                     st.markdown(f"**Denetçi Değerlendirmesi:** {rapor.get('genel_yorum', '')}")
@@ -297,15 +303,15 @@ if analiz_baslat:
 
                 with sag_kolon:
                     st.markdown('<div class="clean-card">', unsafe_allow_html=True)
-                    st.subheader("🛡️ TİTCK Kaynaklı Denetim Bulguları (Hakikat)")
-                    st.caption("Yapay zekâ özetinde atlanan veya eksik bırakılan kritik noktalar:")
+                    st.subheader("🛡️ Özette Atlanan Kritik Noktalar (Hakikat)")
+                    st.caption("Orijinal TİTCK prospektüsünde yer alan ancak yapay zekâ özetinde unutulan hayati uyarılar:")
 
                     for b in rapor.get("bulgular", []):
                         tip = b.get("tip", "ATLANAN_RISK")
                         if tip == "ATLANAN_RISK":
                             st.markdown(f"""
                             <div class="alert-danger">
-                                <b>🚨 ATLANAN KRİTİK RİSK: {b.get('baslik')}</b><br>
+                                <b>🚨 ÖZETTE ATLANAN RİSK: {b.get('baslik')}</b><br>
                                 <span style="font-size:0.95rem;">{b.get('aciklama')}</span>
                                 <div class="quote-box">📌 <b>Orijinal TİTCK Metni:</b> "{b.get('kaynak_cumle')}"</div>
                             </div>
@@ -313,7 +319,7 @@ if analiz_baslat:
                         elif tip == "CARPITILAN_BILGI":
                             st.markdown(f"""
                             <div class="alert-warning">
-                                <b>⚠️ EKSİK / BELİRSİZ BİLGİ: {b.get('baslik')}</b><br>
+                                <b>⚠️ EKSİK VEYA BELİRSİZ BİLGİ: {b.get('baslik')}</b><br>
                                 <span style="font-size:0.95rem;">{b.get('aciklama')}</span>
                                 <div class="quote-box">📌 <b>Orijinal TİTCK Metni:</b> "{b.get('kaynak_cumle')}"</div>
                             </div>
@@ -338,19 +344,19 @@ st.markdown("""
     <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem; margin-top:1rem;">
         <div style="background:#F8FAFC; padding:1rem; border-radius:8px; border:1px solid #E2E8F0;">
             <b style="color:#0F172A !important;">🥤 İçecek ve Besin Etkileşimi (TEB)</b><br>
-            <span style="font-size:0.9rem; color:#334155 !important;">İlaçları yalnızca bir bardak su ile için. Greyfurt suyu, süt ürünleri, çay ve kahve ilacın emilimini bozabilir veya toksik etki yaratabilir.</span>
+            <span style="font-size:0.9rem; color:#334155 !important;">İlaçları yalnızca bir bardak su ile için. Greyfurt suyu, süt ürünleri, çay ve kahve ilacın emilimini bozabilir veya zehirlenmeye yol açabilir.</span>
         </div>
         <div style="background:#F8FAFC; padding:1rem; border-radius:8px; border:1px solid #E2E8F0;">
             <b style="color:#0F172A !important;">💊 Tablet Formunu Bozmayın (TEB)</b><br>
-            <span style="font-size:0.9rem; color:#334155 !important;">'Enterik kaplı' veya 'kontrollü salımlı' ibaresi taşıyan ilaçları doktor veya eczacı önermedikçe bölmeyin, ezmeyin ve çiğnemeyin.</span>
+            <span style="font-size:0.9rem; color:#334155 !important;">'Enterik kaplı' veya 'kontrollü salımlı' ibaresi taşıyan hapları doktor veya eczacı önermedikçe bölmeyin, ezmeyin ve çiğnemeyin.</span>
         </div>
         <div style="background:#F8FAFC; padding:1rem; border-radius:8px; border:1px solid #E2E8F0;">
             <b style="color:#0F172A !important;">⏱️ Tedavi Süresine Uyun (TİTCK)</b><br>
-            <span style="font-size:0.9rem; color:#334155 !important;">Özellikle antibiyotiklerde kendinizi iyi hissetseniz bile hekimin belirttiği tedavi süresi tamamlanmadan ilacı kesmeyin.</span>
+            <span style="font-size:0.9rem; color:#334155 !important;">Özellikle antibiyotiklerde kendinizi iyi hissetseniz bile doktorun belirttiği kutu bitmeden ilacı kesmeyin.</span>
         </div>
         <div style="background:#F8FAFC; padding:1rem; border-radius:8px; border:1px solid #E2E8F0;">
             <b style="color:#0F172A !important;">📢 Yan Etki Bildirimi (TİTCK - TÜFAM)</b><br>
-            <span style="font-size:0.9rem; color:#334155 !important;">Prospektüste yer alan veya almayan beklenmeyen bir etki görüldüğünde hekiminize başvurun ve TÜFAM'a bildirin.</span>
+            <span style="font-size:0.9rem; color:#334155 !important;">Beklenmeyen bir etki görüldüğünde doktorunuza başvurun ve TİTCK TÜFAM sistemine bildirin.</span>
         </div>
     </div>
     <p style="margin-top:1.2rem; margin-bottom:0; font-size:0.85rem; color:#475569 !important;">
