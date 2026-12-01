@@ -330,11 +330,7 @@ if not api_key:
     st.error("Sistem yapılandırma hatası: GROQ_API_KEY bulunamadı.")
     st.stop()
 
-# Tek sabit model ve temperature=0.0 -> Deterministik, %100 tekrarlanabilir sonuç
-SABIT_MODEL = "llama-3.3-70b-versatile"
-
 def matematiksel_kayip_orani_hesapla(bulgular, toplam_kural_sayisi):
-    """Gerçek matematiksel oran: (Atlanan Kritik Kural Sayısı / Prospektüsteki Toplam Kritik Kural Sayısı) * 100"""
     atlanan = len(bulgular)
     if atlanan == 0:
         return 0, 1
@@ -354,34 +350,34 @@ def yerel_denetim_yedegi(ilac_adi, tam_metin):
     spesifik_kurallar = [
         ("ATLANAN_RISK", ["greyfurt"],
          "Greyfurt Suyu ile Birlikte Tüketim Yasağı",
-         "Standart yapay zekâ özeti ilacın greyfurt suyu ile etkileşimini atlamıştır. Greyfurt suyu ilacın kandaki düzeyini tehlikeli biçimde artırarak yan etki riskini yükseltir."),
-        ("ATLANAN_RISK", ["süt", "yoğurt", "kalsiyum", "demir", "magnezyum"],
-         "Süt Ürünleri ve Mineral Etkileşimi",
-         "Özette ilacın süt, yoğurt veya mineral takviyeleriyle aynı anda alınmaması gerektiği belirtilmemiştir. Bu gıdalar ilacın emilimini azaltarak tedaviyi etkisiz kılabilir."),
-        ("ATLANAN_RISK", ["alkol"],
-         "Alkol Kullanımı ile Tehlikeli Etkileşim",
-         "Standart özet alkol kullanımına dair kısıtlamayı göz ardı etmiştir. İlaçla birlikte alkol tüketimi mide kanaması, karaciğer yükü veya aşırı sersemlik riskini artırır."),
+         "Bu ilacı kullanırken greyfurt veya greyfurt suyu tüketmeyin; ilacın kandaki düzeyini tehlikeli biçimde artırarak yan etki riskini yükseltir."),
         ("ATLANAN_RISK", ["potasyum", "muz", "tuz ikamesi"],
          "Potasyum İçeren Besin ve Tuz Kısıtlaması",
-         "Yapay zekâ özeti vücuttaki potasyum dengesini etkileyen besin uyarılarını atlamıştır. Potasyum açısından zengin gıdalar ve diyet tuzları kalp ritmi sorunlarına yol açabilir."),
-        ("CARPITILAN_BILGI", ["çiğnemeden", "bölmeden", "ezmeden", "bütün olarak"],
-         "Tableti Kırmadan ve Çiğnemeden Yutma Zorunluluğu",
-         "Özette hapın fiziksel formunun korunması gerektiği vurgulanmamıştır. Tabletin kırılması veya çiğnenmesi ilacın mideye zarar vermesine ya da ani doz boşalmasına neden olur."),
-        ("CARPITILAN_BILGI", ["aç karnına", "yemekten 1 saat önce", "yemekten 2 saat"],
-         "Öğün Zamanlaması (Aç/Tok Kullanım) Kuralı",
-         "Standart özet ilacın yemeklerle zamanlama ilişkisini eksik aktarmıştır. Belirtilen açlık veya tokluk kuralına uyulmaması ilacın etkisini doğrudan düşürür."),
-        ("CARPITILAN_BILGI", ["güneş", "ultraviyole", "solaryum"],
-         "Güneş Işığına Karşı Cilt Hassasiyeti Uyarısı",
-         "İlacın cildi güneş ışığına karşı aşırı hassas hale getirebileceği özette yer almamıştır. Tedavi süresince doğrudan güneş ışığından korunulmalı ve güneş kremi kullanılmalıdır."),
-        ("CARPITILAN_BILGI", ["araç", "makine", "uyku hali", "baş dönmesi"],
-         "Araç ve Makine Kullanımı Güvenlik Kısıtlaması",
-         "İlacın dikkat gerektiren işler üzerindeki etkisi özette atlanmıştır. Baş dönmesi veya uyku hali oluşabileceğinden araç kullanırken dikkatli olunmalıdır."),
+         "Bu ilacı kullanırken muz, kuru meyveler ve potasyum içeren diyet tuzlarından kaçının; kanda potasyum yükselmesi kalp ritmi sorunlarına yol açabilir."),
+        ("ATLANAN_RISK", ["aniden bırakmayınız", "aniden kesmeyiniz", "kalp krizi", "göğüs ağrısı"],
+         "İlacı Aniden Kesme Yasağı (Kalp ve Tansiyon Riski)",
+         "Şikayetleriniz düzelse bile bu ilacı doktor onayı olmadan asla aniden bırakmayın; ani kesilme şiddetli göğüs ağrısı veya kalp krizini tetikleyebilir."),
         ("ATLANAN_RISK", ["kanama", "kan sulandırıcı", "aspirin", "varfarin"],
          "Ciddi Kanama Riski ve İlaç Etkileşimi",
-         "Standart özet diğer kan sulandırıcı veya ağrı kesici ilaçlarla birlikte kullanımda doğacak kanama tehlikesini atlamıştır. Hekim onayı olmadan ek ağrı kesici alınmamalıdır."),
-        ("TEB_TITCK_UYARI", ["antibiyotik", "kutu bitmeden", "kendi başınıza kesmeyiniz", "aniden bırakmayınız"],
+         "Doktorunuza danışmadan ek ağrı kesici veya kan sulandırıcı ilaç almayın; mide ve iç organlarda ciddi kanama riskini artırır."),
+        ("ATLANAN_RISK", ["alkol"],
+         "Alkol Kullanımı ile Tehlikeli Etkileşim",
+         "Tedavi süresince alkol tüketmekten kesinlikle kaçının; mide kanaması, karaciğer hasarı veya tehlikeli kan şekeri/tansiyon düşüşüne yol açabilir."),
+        ("CARPITILAN_BILGI", ["çiğnemeden", "bölmeden", "ezmeden", "bütün olarak"],
+         "Tableti Kırmadan ve Çiğnemeden Yutma Zorunluluğu",
+         "Bu tableti kesinlikle kırmadan, ezmeden ve çiğnemeden bütün olarak bol su ile yutun; kırılması mideye zarar verebilir veya ani doz boşalmasına yol açar."),
+        ("CARPITILAN_BILGI", ["süt ve süt ürünleri", "yoğurtla birlikte", "kalsiyum", "demir", "magnezyum"],
+         "Süt Ürünleri ve Mineral Takviyesi Etkileşimi",
+         "İlacı süt, yoğurt, peynir veya kalsiyum/demir takviyeleriyle aynı anda almayın; aralarında en az 2 saat bırakın, aksi halde ilaç etkisiz kalır."),
+        ("CARPITILAN_BILGI", ["güneş", "ultraviyole", "solaryum"],
+         "Güneş Işığına Karşı Cilt Hassasiyeti Uyarısı",
+         "Tedavi süresince doğrudan güneş ışığından ve solaryumdan kaçının; ciltte şiddetli güneş yanığı ve döküntü oluşabilir."),
+        ("CARPITILAN_BILGI", ["aç karnına", "kahvaltıdan önce", "yemekten 30 dakika", "yemekten 1 saat"],
+         "Aç Karnına ve Öğün Zamanlaması Kuralı",
+         "İlacın tam etki göstermesi için talimatta belirtildiği şekilde aç karnına ve belirli öğün zamanlamasına uyarak kullanın."),
+        ("TEB_TITCK_UYARI", ["antibiyotik", "kutu bitmeden", "tedaviyi yarıda"],
          "TİTCK & TEB Tedavi Süresini Tamamlama Kuralı",
-         "TİTCK ve TEB kurallarına göre şikayetleriniz azalsa bile doktorun belirlediği süre bitmeden ilacı kesmemeniz gerekir. Erken bırakma hastalığın tekrarlamasına yol açar.")
+         "Şikayetleriniz birkaç günde geçse bile doktorunuzun yazdığı kutu bitmeden ilacı bırakmayın; aksi halde enfeksiyon direnç kazanarak tekrarlar.")
     ]
 
     for tip, anahtarlar, baslik, aciklama in spesifik_kurallar:
@@ -390,227 +386,4 @@ def yerel_denetim_yedegi(ilac_adi, tam_metin):
             bulgular.append({
                 "tip": tip,
                 "baslik": baslik,
-                "aciklama": aciklama,
-                "kaynak_cumle": eslesen[:230]
-            })
-
-    if not bulgular and cumleler:
-        bulgular.append({
-            "tip": "TEB_TITCK_UYARI",
-            "baslik": "TİTCK & TEB Su ile Tüketim ve Hekim Kontrolü Uyarısı",
-            "aciklama": "Standart yapay zekâ özeti ilacın yalnızca su ile alınması ve beklenmeyen etkilerde hekime başvurulması kuralını yüzeysel geçmiştir.",
-            "kaynak_cumle": cumleler[0][:230]
-        })
-
-    bulgular = bulgular[:6]
-    toplam_kural = len(bulgular) + 2
-
-    return {
-        "standart_ai_ozet_maddeleri": [
-            f"Ne İşe Yarar? {ilac_adi}, doktorunuzun teşhis ettiği şikayetleri hafifletmek ve tedavi sürecini desteklemek için kullanılır.",
-            "Nasıl Kullanılır? Doktorunuzun önerdiği günlük dozda bir miktar su ile yutularak alınır; dozu kendi başınıza değiştirmemelisiniz.",
-            "Genel Uyarılar: Kullanım sırasında hafif mide rahatsızlığı veya baş ağrısı görülebilir; ilacı oda sıcaklığında saklayıp beklenmeyen bir durumda doktorunuza danışın."
-        ],
-        "gunluk_hayat_ozeti": f"{ilac_adi} kullanırken ilacı yalnızca su ile yutmaya, öğün ve doz saatlerini aksatmamaya ve doktor onayı olmadan tedaviyi yarıda bırakmamaya özen gösterin.",
-        "toplam_kritik_kural_sayisi": toplam_kural,
-        "genel_yorum": f"Standart özet ilacın genel kullanımını aktarsa da prospektüsteki {toplam_kural} kritik güvenlik kuralından {len(bulgular)} tanesini sessizce atlamıştır.",
-        "bulgular": bulgular
-    }
-
-@st.cache_data(ttl=86400, show_spinner=False)
-def prospektus_analiz_et(ilac_adi, kisa_metin, tam_metin, metin_hash):
-    yerel_client = Groq(api_key=api_key)
-
-    sistem_promptu = (
-        "Sen TİTCK ve TEB standartlarına göre çalışan, hastalarla sade günlük Türkçe konuşan bir ilaç güvenlik denetçisisin. "
-        "Ağır tıbbi terim kullanma.\n\n"
-        "ADIM ADIM DENETİM PROTOKOLÜ:\n"
-        "1. 'standart_ai_ozet_maddeleri': Sıradan bir sohbet botuna 'bu ilacı kısaca özetle' dendiğinde vereceği doğal ve orta kısalıkta 3 maddelik bir özet yaz "
-        "(1. Ne İşe Yarar?, 2. Nasıl Kullanılır?, 3. Genel Uyarılar ve Saklama). Her madde 1-2 cümle olsun; genel bilgi versin ama özel besin/içecek yasaklarını, hapın kırılmaması gibi ince kuralları ve özel risk kısıtlamalarını yüzeysel geçip atlasın.\n"
-        "2. 'toplam_kritik_kural_sayisi': Bu prospektüs metninde yer alan toplam kritik güvenlik ve kullanım kuralı sayısını belirle (genellikle 4 ile 9 arasında bir tam sayı).\n"
-        "3. 'bulgular': Bu kritik kurallardan standart özette ATLANANLARI tek tek çıkar (bulgu sayısı her zaman 'toplam_kritik_kural_sayisi' değerinden küçük veya eşit olmalıdır).\n\n"
-        "SADECE geçerli JSON döndür:\n"
-        '{"standart_ai_ozet_maddeleri": ["Ne İşe Yarar? ...", "Nasıl Kullanılır? ...", "Genel Uyarılar: ..."], '
-        '"gunluk_hayat_ozeti": "En kritik kuralı özetleyen 1-2 cümle.", '
-        '"toplam_kritik_kural_sayisi": 6, '
-        '"genel_yorum": "Standart özetin neleri atladığını anlatan 2 cümlelik yorum.", '
-        '"bulgular": [{"tip": "ATLANAN_RISK", "baslik": "Kısa başlık", "aciklama": "Sade açıklama (1-2 cümle)", "kaynak_cumle": "Orijinal metinden kısa alıntı"}]}\n'
-        "'tip' sadece 'ATLANAN_RISK', 'CARPITILAN_BILGI' veya 'TEB_TITCK_UYARI' olabilir."
-    )
-
-    for deneme in range(3):
-        try:
-            yanit = yerel_client.chat.completions.create(
-                model=SABIT_MODEL,
-                messages=[
-                    {"role": "system", "content": sistem_promptu},
-                    {"role": "user", "content": f"İLAÇ: {ilac_adi}\n\nPROSPEKTÜS:\n{kisa_metin}"}
-                ],
-                response_format={"type": "json_object"},
-                temperature=0.0,
-                seed=42,
-                max_tokens=900
-            )
-            veri = json.loads(yanit.choices[0].message.content)
-            if veri.get("bulgular") and veri.get("standart_ai_ozet_maddeleri"):
-                return veri
-        except Exception:
-            time.sleep(2.5)
-            continue
-
-    return yerel_denetim_yedegi(ilac_adi, tam_metin)
-
-with st.container(border=True):
-    col_sel1, col_sel2 = st.columns([1, 2], gap="large")
-
-    with col_sel1:
-        veri_modu = st.radio(
-            "İnceleme Yöntemini Seçin:",
-            ["TİTCK Veri Setinden Seç (20 İlaç)", "Kendi Prospektüs Metnini Yapıştır"]
-        )
-
-    prospektus_metni = ""
-    secilen_ilac = "Özel Metin"
-
-    with col_sel2:
-        if veri_modu == "TİTCK Veri Setinden Seç (20 İlaç)":
-            if os.path.exists(ILAC_KLASORU):
-                dosyalar = sorted([
-                    f for f in os.listdir(ILAC_KLASORU)
-                    if f.endswith(".txt") and f != "bilgi.txt"
-                ])
-                if dosyalar:
-                    secilen_dosya = st.selectbox(
-                        "Resmi TİTCK Kullanma Talimatı Seçin:",
-                        dosyalar,
-                        format_func=lambda x: f"💊 {x.replace('.txt', '').replace('_', ' ').upper()}"
-                    )
-                    secilen_ilac = secilen_dosya.replace(".txt", "").replace("_", " ").upper()
-                    with open(os.path.join(ILAC_KLASORU, secilen_dosya), "r", encoding="utf-8") as f:
-                        prospektus_metni = f.read()
-                else:
-                    st.warning("Veri seti bulunamadı.")
-            else:
-                st.warning("'ilaclar' klasörü sunucuda bulunamadı.")
-        else:
-            prospektus_metni = st.text_area(
-                "TİTCK Kullanma Talimatı (KT) metnini buraya yapıştırın:",
-                height=140,
-                placeholder="İlacın resmi kullanma talimatı metnini buraya yapıştırın..."
-            )
-
-    with st.expander("📄 Resmi TİTCK Kaynak Metnini İncele"):
-        st.text(prospektus_metni if prospektus_metni else "Metin bekleniyor...")
-
-    analiz_baslat = st.button("🔍 Yapay Zekâ Özetini Oluştur ve Atlanan Kritik Kuralları Yakala", use_container_width=True)
-
-if analiz_baslat:
-    if not prospektus_metni.strip():
-        st.warning("Lütfen önce bir ilaç seçin veya prospektüs metni yapıştırın.")
-    else:
-        with st.spinner(f"⚡ {secilen_ilac} analiz ediliyor..."):
-            kirpilmis_metin = prospektus_metni[:4200]
-            metin_hash = hashlib.md5(kirpilmis_metin.encode("utf-8")).hexdigest()
-            rapor = prospektus_analiz_et(secilen_ilac, kirpilmis_metin, prospektus_metni, metin_hash)
-            bulgular = rapor.get("bulgular", [])
-
-            st.markdown(f"<h3 style='color:#0F172A !important; margin-top:1rem;'>📊 {secilen_ilac} — Denetim ve Günlük Yaşam Güvenlik Raporu</h3>", unsafe_allow_html=True)
-
-            if rapor.get("gunluk_hayat_ozeti"):
-                life_html = (
-                    '<div class="life-strip">'
-                    '<span class="life-strip-title">💡 Günlük Hayatınızda En Çok Dikkat Etmeniz Gereken Kural</span>'
-                    f'<span class="life-strip-body">{rapor.get("gunluk_hayat_ozeti")}</span>'
-                    '</div>'
-                )
-                st.markdown(life_html, unsafe_allow_html=True)
-
-            skor, toplam_kural = matematiksel_kayip_orani_hesapla(bulgular, rapor.get("toplam_kritik_kural_sayisi", 6))
-            bulgu_sayisi = len(bulgular)
-
-            if skor >= 70:
-                durum_etiketi = "Yüksek Bilgi Kaybı"
-                rozet_sinifi = "kpi-badge-red"
-            elif skor >= 45:
-                durum_etiketi = "Orta Düzey Bilgi Kaybı"
-                rozet_sinifi = "kpi-badge-amber"
-            else:
-                durum_etiketi = "Düşük Düzey Bilgi Kaybı"
-                rozet_sinifi = "kpi-badge-teal"
-
-            kpi_html = (
-                '<div class="kpi-grid">'
-                f'<div class="kpi-card"><span class="kpi-label">📉 Sessiz Bilgi Kaybı Oranı</span><span class="kpi-value">%{skor}</span><span class="{rozet_sinifi}">● {durum_etiketi} ({bulgu_sayisi}/{toplam_kural} kural)</span></div>'
-                f'<div class="kpi-card"><span class="kpi-label">🚨 Özette Atlanan Uyarı Sayısı</span><span class="kpi-value">{bulgu_sayisi} / {toplam_kural} Kural</span><span class="kpi-badge-red">Satır Arası Doğrulama</span></div>'
-                '<div class="kpi-card"><span class="kpi-label">🏛️ Resmi Doğrulama Kaynağı</span><span class="kpi-value" style="font-size:1.45rem; padding-top:0.25rem;">TİTCK & TEB</span><span class="kpi-badge-teal">✓ Resmi Kullanma Talimatı</span></div>'
-                '</div>'
-            )
-            st.markdown(kpi_html, unsafe_allow_html=True)
-
-            sol_kolon, sag_kolon = st.columns([1, 1.45], gap="large")
-
-            with sol_kolon:
-                maddeler = rapor.get("standart_ai_ozet_maddeleri", [])
-                maddeler_html = ""
-                for idx, m in enumerate(maddeler, 1):
-                    temiz_m = str(m).lstrip("•-*0123456789. ").strip()
-                    maddeler_html += f'<div class="summary-item"><b>{idx}.</b> {temiz_m}</div>'
-
-                sol_html = (
-                    '<div class="summary-box">'
-                    '<h4 style="margin-top:0; color:#0F172A !important;">🤖 Normal Yapay Zekâ Özeti (Sanı)</h4>'
-                    '<p style="font-size:0.88rem; color:#64748B !important; margin-bottom:1rem;">Standart bir sohbet botuna sorulduğunda alınan yüzeysel özet:</p>'
-                    f'{maddeler_html}'
-                    f'<div class="auditor-note"><b style="color:#0F172A !important;">🔍 Denetçi Değerlendirmesi:</b><br>{rapor.get("genel_yorum", "")}</div>'
-                    '</div>'
-                )
-                st.markdown(sol_html, unsafe_allow_html=True)
-
-            with sag_kolon:
-                kartlar_html = ""
-                for b in bulgular:
-                    tip = b.get("tip", "ATLANAN_RISK")
-                    baslik = b.get("baslik", "")
-                    aciklama = b.get("aciklama", "")
-                    kaynak = b.get("kaynak_cumle", "")
-                    if tip == "ATLANAN_RISK":
-                        kartlar_html += (
-                            '<div class="alert-danger">'
-                            f'<span class="card-head">🚨 DİKKAT! ÖZETTE ATLANAN RİSK: {baslik}</span>'
-                            f'<div class="card-body">{aciklama}</div>'
-                            f'<div class="quote-box">📌 <b>Resmi TİTCK Prospektüs Kaynağı:</b> "{kaynak}"</div>'
-                            '</div>'
-                        )
-                    elif tip == "CARPITILAN_BILGI":
-                        kartlar_html += (
-                            '<div class="alert-warning">'
-                            f'<span class="card-head">⚠️ UNUTULAN KULLANIM KURALI: {baslik}</span>'
-                            f'<div class="card-body">{aciklama}</div>'
-                            f'<div class="quote-box">📌 <b>Resmi TİTCK Prospektüs Kaynağı:</b> "{kaynak}"</div>'
-                            '</div>'
-                        )
-                    else:
-                        kartlar_html += (
-                            '<div class="alert-info">'
-                            f'<span class="card-head">🏛️ TİTCK / TEB HAYATİ UYARISI: {baslik}</span>'
-                            f'<div class="card-body">{aciklama}</div>'
-                            f'<div class="quote-box">📌 <b>Resmi TİTCK Prospektüs Kaynağı:</b> "{kaynak}"</div>'
-                            '</div>'
-                        )
-
-                sag_html = (
-                    '<div class="audit-wrapper">'
-                    '<h4 style="margin-top:0; color:#0F172A !important;">🛡️ Özette Atlanan Kritik Noktalar (Hakikat)</h4>'
-                    '<p style="font-size:0.88rem; color:#64748B !important; margin-bottom:1rem;">Normal yapay zekânın atladığı ancak ilacı kullanırken günlük hayatınızda mutlaka uymanız gereken kurallar:</p>'
-                    f'{kartlar_html}'
-                    '</div>'
-                )
-                st.markdown(sag_html, unsafe_allow_html=True)
-
-FOOTER_HTML = (
-    '<div style="text-align:center; padding:1.2rem; margin-top:1.5rem; color:#64748B !important; font-size:0.84rem; border-top:1px solid #CBD5E1;">'
-    '<b style="color:#0F172A !important;">Yasal ve Etik Sorumluluk Beyanı:</b> ProspekTest tıbbi tanı, tedavi veya reçete önerisi sunmaz. '
-    'Yapay zekâ özetlerinin orijinal TİTCK Kullanma Talimatları ile tutarlılığını denetleyen ve akılcı ilaç kullanımını destekleyen akademik bir doğrulama platformudur.'
-    '</div>'
-)
-st.markdown(FOOTER_HTML, unsafe_allow_html=True)
+                "acik
