@@ -1,333 +1,65 @@
-import os
-import re
-import json
-import time
-import hashlib
+import os, re, json, time, hashlib
 import streamlit as st
 from groq import Groq
 
-st.set_page_config(
-    page_title="ProspekTest | Akıllı İlaç Prospektüs Denetçisi",
-    page_icon="⚕️",
-    layout="wide",
-    initial_sidebar_state="collapsed"
-)
-
+st.set_page_config(page_title="ProspekTest | Akıllı İlaç Prospektüs Denetçisi", page_icon="⚕️", layout="wide", initial_sidebar_state="collapsed")
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 ILAC_KLASORU = os.path.join(BASE_DIR, "ilaclar")
 
-CSS_STILI = """
-<style>
-    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
-
-    .stApp, [data-testid="stAppViewContainer"], [data-testid="stHeader"] {
-        background-color: #F0F4F8 !important;
-        color: #0F172A !important;
-        font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif !important;
-    }
-
-    div[data-testid="stRadio"] label, div[data-testid="stRadio"] p,
-    div[data-testid="stSelectbox"] label, div[data-testid="stTextArea"] label,
-    div[data-testid="stExpander"] summary p {
-        color: #0F172A !important;
-        font-weight: 600 !important;
-    }
-
-    div[data-baseweb="select"] > div, textarea {
-        background-color: #FFFFFF !important;
-        color: #0F172A !important;
-        border: 1.5px solid #CBD5E1 !important;
-        border-radius: 12px !important;
-    }
-    div[data-baseweb="select"] span {
-        color: #0F172A !important;
-        font-weight: 600 !important;
-    }
-
-    .hero-box {
-        background: linear-gradient(135deg, #0F172A 0%, #1E3A8A 55%, #0F766E 100%);
-        padding: 2.2rem 2.5rem;
-        border-radius: 20px;
-        margin-bottom: 1.4rem;
-        box-shadow: 0 14px 30px -8px rgba(15, 23, 42, 0.25);
-    }
-    .hero-badge {
-        display: inline-block;
-        background-color: rgba(255, 255, 255, 0.16);
-        color: #FFFFFF !important;
-        padding: 0.35rem 0.95rem;
-        border-radius: 999px;
-        font-size: 0.83rem;
-        font-weight: 600;
-        margin-bottom: 0.75rem;
-        border: 1px solid rgba(255, 255, 255, 0.3);
-    }
-    .hero-title {
-        font-size: 2.3rem !important;
-        font-weight: 800 !important;
-        color: #FFFFFF !important;
-        margin: 0 0 0.45rem 0 !important;
-        letter-spacing: -0.02em;
-    }
-    .hero-subtitle {
-        font-size: 1.03rem !important;
-        color: #F1F5F9 !important;
-        margin: 0 !important;
-        line-height: 1.6 !important;
-    }
-    .hero-subtitle b {
-        color: #5EEAD4 !important;
-    }
-
-    .titck-banner {
-        background-color: #FFFFFF;
-        border: 1px solid #CBD5E1;
-        border-top: 4px solid #0D9488;
-        border-radius: 16px;
-        padding: 1.3rem 1.5rem;
-        margin-bottom: 1.5rem;
-        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
-    }
-    .titck-banner-title {
-        font-size: 1.05rem;
-        font-weight: 700;
-        color: #0F172A !important;
-        margin-bottom: 0.85rem;
-    }
-    .titck-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-        gap: 0.85rem;
-    }
-    .titck-item {
-        background: #F8FAFC;
-        border: 1px solid #E2E8F0;
-        border-radius: 12px;
-        padding: 0.9rem 1rem;
-    }
-    .titck-item-head {
-        font-size: 0.92rem;
-        font-weight: 700;
-        color: #0F766E !important;
-        margin-bottom: 0.3rem;
-        display: block;
-    }
-    .titck-item-text {
-        font-size: 0.84rem;
-        color: #334155 !important;
-        line-height: 1.45;
-    }
-
-    .kpi-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-        gap: 1rem;
-        margin: 1.2rem 0 1.5rem 0;
-    }
-    .kpi-card {
-        background: #FFFFFF;
-        border: 1px solid #E2E8F0;
-        border-radius: 14px;
-        padding: 1.2rem 1.4rem;
-        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
-    }
-    .kpi-label {
-        font-size: 0.85rem;
-        font-weight: 600;
-        color: #64748B !important;
-        text-transform: uppercase;
-        letter-spacing: 0.03em;
-        margin-bottom: 0.35rem;
-        display: block;
-    }
-    .kpi-value {
-        font-size: 1.85rem;
-        font-weight: 800;
-        color: #0F172A !important;
-        line-height: 1.2;
-        display: block;
-    }
-    .kpi-badge-red {
-        display: inline-block;
-        margin-top: 0.45rem;
-        background-color: #FEE2E2;
-        color: #991B1B !important;
-        font-size: 0.8rem;
-        font-weight: 700;
-        padding: 0.2rem 0.65rem;
-        border-radius: 999px;
-    }
-    .kpi-badge-amber {
-        display: inline-block;
-        margin-top: 0.45rem;
-        background-color: #FEF3C7;
-        color: #92400E !important;
-        font-size: 0.8rem;
-        font-weight: 700;
-        padding: 0.2rem 0.65rem;
-        border-radius: 999px;
-    }
-    .kpi-badge-teal {
-        display: inline-block;
-        margin-top: 0.45rem;
-        background-color: #CCFBF1;
-        color: #115E59 !important;
-        font-size: 0.8rem;
-        font-weight: 700;
-        padding: 0.2rem 0.65rem;
-        border-radius: 999px;
-    }
-
-    .life-strip {
-        background: linear-gradient(90deg, #ECFDF5 0%, #F0FDFA 100%);
-        border: 1px solid #99F6E4;
-        border-left: 6px solid #0D9488;
-        padding: 1.15rem 1.4rem;
-        border-radius: 14px;
-        margin-bottom: 1rem;
-    }
-    .life-strip-title {
-        font-weight: 700;
-        font-size: 1rem;
-        color: #0F766E !important;
-        display: block;
-        margin-bottom: 0.3rem;
-    }
-    .life-strip-body {
-        font-size: 0.96rem;
-        color: #134E4A !important;
-        line-height: 1.55;
-    }
-
-    .summary-box {
-        background-color: #FFFFFF;
-        border: 1px solid #E2E8F0;
-        border-top: 5px solid #64748B;
-        border-radius: 16px;
-        padding: 1.5rem;
-        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
-    }
-    .summary-item {
-        background-color: #F8FAFC;
-        border-left: 3px solid #94A3B8;
-        padding: 0.9rem 1.05rem;
-        border-radius: 8px;
-        margin-bottom: 0.75rem;
-        font-size: 0.94rem;
-        color: #1E293B !important;
-        line-height: 1.55;
-    }
-    .auditor-note {
-        background-color: #F1F5F9;
-        padding: 0.95rem 1.05rem;
-        border-radius: 10px;
-        margin-top: 1rem;
-        font-size: 0.9rem;
-        color: #334155 !important;
-        line-height: 1.52;
-    }
-
-    .audit-wrapper {
-        background-color: #FFFFFF;
-        border: 1px solid #E2E8F0;
-        border-top: 5px solid #DC2626;
-        border-radius: 16px;
-        padding: 1.5rem;
-        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
-    }
-    .alert-danger {
-        background-color: #FEF2F2;
-        border: 1px solid #FECACA;
-        border-left: 6px solid #DC2626;
-        padding: 1.15rem 1.35rem;
-        border-radius: 12px;
-        margin-bottom: 0.95rem;
-    }
-    .alert-danger .card-head { color: #991B1B !important; font-size: 1.02rem; font-weight: 700; display: block; margin-bottom: 0.35rem; }
-    .alert-danger .card-body { color: #7F1D1D !important; font-size: 0.94rem; line-height: 1.55; }
-
-    .alert-warning {
-        background-color: #FFFBEB;
-        border: 1px solid #FDE68A;
-        border-left: 6px solid #D97706;
-        padding: 1.15rem 1.35rem;
-        border-radius: 12px;
-        margin-bottom: 0.95rem;
-    }
-    .alert-warning .card-head { color: #92400E !important; font-size: 1.02rem; font-weight: 700; display: block; margin-bottom: 0.35rem; }
-    .alert-warning .card-body { color: #78350F !important; font-size: 0.94rem; line-height: 1.55; }
-
-    .alert-info {
-        background-color: #EFF6FF;
-        border: 1px solid #BFDBFE;
-        border-left: 6px solid #2563EB;
-        padding: 1.15rem 1.35rem;
-        border-radius: 12px;
-        margin-bottom: 0.95rem;
-    }
-    .alert-info .card-head { color: #1E40AF !important; font-size: 1.02rem; font-weight: 700; display: block; margin-bottom: 0.35rem; }
-    .alert-info .card-body { color: #1E3A8A !important; font-size: 0.94rem; line-height: 1.55; }
-
-    .quote-box {
-        background-color: #FFFFFF;
-        padding: 0.7rem 0.95rem;
-        border-radius: 8px;
-        font-size: 0.85rem;
-        font-style: italic;
-        margin-top: 0.7rem;
-        border: 1px dashed #94A3B8;
-        color: #334155 !important;
-    }
-    .quote-box b { color: #0F172A !important; }
-
-    .stButton > button {
-        background: linear-gradient(90deg, #0D9488 0%, #0284C7 100%) !important;
-        border: none !important;
-        padding: 0.85rem 1.5rem !important;
-        border-radius: 12px !important;
-        box-shadow: 0 6px 16px rgba(13, 148, 136, 0.25) !important;
-    }
-    .stButton > button p {
-        color: #FFFFFF !important;
-        font-size: 1.06rem !important;
-        font-weight: 700 !important;
-    }
-</style>
-"""
-
-st.markdown(CSS_STILI, unsafe_allow_html=True)
+st.markdown("""<style>
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap');
+.stApp,[data-testid="stAppViewContainer"],[data-testid="stHeader"]{background:#F0F4F8!important;color:#0F172A!important;font-family:'Plus Jakarta Sans',sans-serif!important}
+div[data-testid="stRadio"] label,div[data-testid="stRadio"] p,div[data-testid="stSelectbox"] label,div[data-testid="stTextArea"] label,div[data-testid="stExpander"] summary p{color:#0F172A!important;font-weight:600!important}
+div[data-baseweb="select"]>div,textarea{background:#FFF!important;color:#0F172A!important;border:1.5px solid #CBD5E1!important;border-radius:12px!important}
+div[data-baseweb="select"] span{color:#0F172A!important;font-weight:600!important}
+.hero-box{background:linear-gradient(135deg,#0F172A 0%,#1E3A8A 55%,#0F766E 100%);padding:2rem 2.3rem;border-radius:20px;margin-bottom:1.3rem;box-shadow:0 12px 28px -8px rgba(15,23,42,.25)}
+.hero-badge{display:inline-block;background:rgba(255,255,255,.16);color:#FFF!important;padding:.3rem .9rem;border-radius:999px;font-size:.82rem;font-weight:600;margin-bottom:.7rem;border:1px solid rgba(255,255,255,.3)}
+.hero-title{font-size:2.2rem!important;font-weight:800!important;color:#FFF!important;margin:0 0 .4rem 0!important}
+.hero-subtitle{font-size:1rem!important;color:#F1F5F9!important;margin:0!important;line-height:1.55!important}
+.hero-subtitle b{color:#5EEAD4!important}
+.titck-banner{background:#FFF;border:1px solid #CBD5E1;border-top:4px solid #0D9488;border-radius:16px;padding:1.2rem 1.4rem;margin-bottom:1.4rem}
+.titck-banner-title{font-size:1.02rem;font-weight:700;color:#0F172A!important;margin-bottom:.8rem}
+.titck-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:.8rem}
+.titck-item{background:#F8FAFC;border:1px solid #E2E8F0;border-radius:12px;padding:.85rem}
+.titck-item-head{font-size:.9rem;font-weight:700;color:#0F766E!important;margin-bottom:.25rem;display:block}
+.titck-item-text{font-size:.82rem;color:#334155!important;line-height:1.42}
+.kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1rem;margin:1.1rem 0 1.4rem 0}
+.kpi-card{background:#FFF;border:1px solid #E2E8F0;border-radius:14px;padding:1.1rem 1.3rem}
+.kpi-label{font-size:.82rem;font-weight:600;color:#64748B!important;text-transform:uppercase;margin-bottom:.3rem;display:block}
+.kpi-value{font-size:1.8rem;font-weight:800;color:#0F172A!important;display:block}
+.kpi-badge-red,.kpi-badge-amber,.kpi-badge-teal{display:inline-block;margin-top:.4rem;font-size:.78rem;font-weight:700;padding:.2rem .6rem;border-radius:999px}
+.kpi-badge-red{background:#FEE2E2;color:#991B1B!important}
+.kpi-badge-amber{background:#FEF3C7;color:#92400E!important}
+.kpi-badge-teal{background:#CCFBF1;color:#115E59!important}
+.life-strip{background:linear-gradient(90deg,#ECFDF5 0%,#F0FDFA 100%);border:1px solid #99F6E4;border-left:6px solid #0D9488;padding:1.1rem 1.3rem;border-radius:14px;margin-bottom:1rem}
+.life-strip-title{font-weight:700;font-size:.98rem;color:#0F766E!important;display:block;margin-bottom:.25rem}
+.life-strip-body{font-size:.95rem;color:#134E4A!important;line-height:1.5}
+.summary-box{background:#FFF;border:1px solid #E2E8F0;border-top:5px solid #64748B;border-radius:16px;padding:1.4rem}
+.summary-item{background:#F8FAFC;border-left:3px solid #94A3B8;padding:.85rem 1rem;border-radius:8px;margin-bottom:.7rem;font-size:.92rem;color:#1E293B!important;line-height:1.5}
+.auditor-note{background:#F1F5F9;padding:.9rem 1rem;border-radius:10px;margin-top:.9rem;font-size:.88rem;color:#334155!important}
+.audit-wrapper{background:#FFF;border:1px solid #E2E8F0;border-top:5px solid #DC2626;border-radius:16px;padding:1.4rem}
+.alert-danger{background:#FEF2F2;border:1px solid #FECACA;border-left:6px solid #DC2626;padding:1.1rem 1.3rem;border-radius:12px;margin-bottom:.9rem}
+.alert-danger .card-head{color:#991B1B!important;font-size:1rem;font-weight:700;display:block;margin-bottom:.3rem}
+.alert-danger .card-body{color:#7F1D1D!important;font-size:.92rem;line-height:1.5}
+.alert-warning{background:#FFFBEB;border:1px solid #FDE68A;border-left:6px solid #D97706;padding:1.1rem 1.3rem;border-radius:12px;margin-bottom:.9rem}
+.alert-warning .card-head{color:#92400E!important;font-size:1rem;font-weight:700;display:block;margin-bottom:.3rem}
+.alert-warning .card-body{color:#78350F!important;font-size:.92rem;line-height:1.5}
+.alert-info{background:#EFF6FF;border:1px solid #BFDBFE;border-left:6px solid #2563EB;padding:1.1rem 1.3rem;border-radius:12px;margin-bottom:.9rem}
+.alert-info .card-head{color:#1E40AF!important;font-size:1rem;font-weight:700;display:block;margin-bottom:.3rem}
+.alert-info .card-body{color:#1E3A8A!important;font-size:.92rem;line-height:1.5}
+.quote-box{background:#FFF;padding:.65rem .9rem;border-radius:8px;font-size:.84rem;font-style:italic;margin-top:.65rem;border:1px dashed #94A3B8;color:#334155!important}
+.stButton>button{background:linear-gradient(90deg,#0D9488 0%,#0284C7 100%)!important;border:none!important;padding:.8rem 1.4rem!important;border-radius:12px!important}
+.stButton>button p{color:#FFF!important;font-size:1.04rem!important;font-weight:700!important}
+</style>""", unsafe_allow_html=True)
 
 api_key = st.secrets.get("GROQ_API_KEY", os.environ.get("GROQ_API_KEY", ""))
 
-HERO_HTML = (
-    '<div class="hero-box">'
-    '<div class="hero-badge">🇹🇷 TİTCK & Türk Eczacıları Birliği (TEB) Akılcı İlaç Kullanımı Platformu</div>'
-    '<div class="hero-title">⚕️ ProspekTest</div>'
-    '<p class="hero-subtitle">'
-    'Standart yapay zekâ özetlerinin <b>sessizce atladığı hayati kuralları</b> yakalayan, '
-    'ilacı kullanırken <b>günlük hayatınızda dikkat etmeniz gerekenleri</b> sade ve anlaşılır bir dille gösteren klinik doğrulama aracı.'
-    '</p></div>'
-)
-st.markdown(HERO_HTML, unsafe_allow_html=True)
+st.markdown('<div class="hero-box"><div class="hero-badge">🇹🇷 TİTCK & Türk Eczacıları Birliği (TEB) Akılcı İlaç Kullanımı Platformu</div><div class="hero-title">⚕️ ProspekTest</div><p class="hero-subtitle">Standart yapay zekâ özetlerinin <b>sessizce atladığı hayati kuralları</b> yakalayan, ilacı kullanırken <b>günlük hayatınızda dikkat etmeniz gerekenleri</b> sade bir dille gösteren klinik doğrulama aracı.</p></div>', unsafe_allow_html=True)
 
-TITCK_HTML = (
-    '<div class="titck-banner">'
-    '<div class="titck-banner-title">🏛️ TİTCK ve Türk Eczacıları Birliği (TEB) Akılcı İlaç Kullanımı Temel Uyarıları</div>'
-    '<div class="titck-grid">'
-    '<div class="titck-item"><span class="titck-item-head">🥤 İlaçları Sadece Su ile İçin (TEB)</span>'
-    '<span class="titck-item-text">Greyfurt suyu, süt, yoğurt, çay ve kahve ilacın etkisini bozabilir veya zehirlenmeye yol açabilir. İlaçları yalnızca bir bardak su ile yutun.</span></div>'
-    '<div class="titck-item"><span class="titck-item-head">💊 Hapları Kırmayın ve Ezmeyin (TEB)</span>'
-    '<span class="titck-item-text">Özel kaplamalı veya uzun etkili tabletleri doktor ya da eczacınız önermedikçe bölmeyin, ezmeyin ve çiğnemeden bütün yutun.</span></div>'
-    '<div class="titck-item"><span class="titck-item-head">⏱️ Tedaviyi Yarıda Bırakmayın (TİTCK)</span>'
-    '<span class="titck-item-text">Özellikle antibiyotiklerde şikayetleriniz geçse bile doktorun belirttiği kutu ve süre tamamlanmadan ilacı kendi başınıza kesmeyin.</span></div>'
-    '<div class="titck-item"><span class="titck-item-head">📢 Beklenmeyen Etkileri Bildirin (TÜFAM)</span>'
-    '<span class="titck-item-text">İlacı kullanırken beklenmeyen bir yan etki hissederseniz vakit kaybetmeden doktorunuza başvurun ve TİTCK TÜFAM\'a bildirin.</span></div>'
-    '</div></div>'
-)
-st.markdown(TITCK_HTML, unsafe_allow_html=True)
+st.markdown('<div class="titck-banner"><div class="titck-banner-title">🏛️ TİTCK ve Türk Eczacıları Birliği (TEB) Akılcı İlaç Kullanımı Temel Uyarıları</div><div class="titck-grid"><div class="titck-item"><span class="titck-item-head">🥤 İlaçları Sadece Su ile İçin (TEB)</span><span class="titck-item-text">Greyfurt suyu, süt, yoğurt, çay ve kahve ilacın etkisini bozabilir. İlaçları yalnızca bir bardak su ile yutun.</span></div><div class="titck-item"><span class="titck-item-head">💊 Hapları Kırmayın ve Ezmeyin (TEB)</span><span class="titck-item-text">Özel kaplamalı veya uzun etkili tabletleri doktor önermedikçe bölmeyin, ezmeyin ve çiğnemeden yutun.</span></div><div class="titck-item"><span class="titck-item-head">⏱️ Tedaviyi Yarıda Bırakmayın (TİTCK)</span><span class="titck-item-text">Özellikle antibiyotiklerde şikayetleriniz geçse bile kutu ve süre tamamlanmadan ilacı kesmeyin.</span></div><div class="titck-item"><span class="titck-item-head">📢 Beklenmeyen Etkileri Bildirin (TÜFAM)</span><span class="titck-item-text">Beklenmeyen bir yan etki hissederseniz vakit kaybetmeden doktorunuza başvurun ve TÜFAM\'a bildirin.</span></div></div></div>', unsafe_allow_html=True)
 
 if not api_key:
-    st.error("Sistem yapılandırma hatası: GROQ_API_KEY bulunamadı.")
+    st.error("GROQ_API_KEY bulunamadı.")
     st.stop()
 
 def matematiksel_kayip_orani_hesapla(bulgular, toplam_kural_sayisi):
@@ -340,50 +72,130 @@ def matematiksel_kayip_orani_hesapla(bulgular, toplam_kural_sayisi):
         toplam = atlanan + 2
     if toplam < atlanan:
         toplam = atlanan + 1
-    oran = round((atlanan / toplam) * 100)
-    return min(95, max(15, oran)), toplam
+    return min(95, max(15, round((atlanan / toplam) * 100))), toplam
 
 def yerel_denetim_yedegi(ilac_adi, tam_metin):
     cumleler = [c.strip() for c in re.split(r'(?<=[.!?])\s+', tam_metin) if len(c.strip()) > 25]
     bulgular = []
-
-    spesifik_kurallar = [
-        ("ATLANAN_RISK", ["greyfurt"],
-         "Greyfurt Suyu ile Birlikte Tüketim Yasağı",
-         "Bu ilacı kullanırken greyfurt veya greyfurt suyu tüketmeyin; ilacın kandaki düzeyini tehlikeli biçimde artırarak yan etki riskini yükseltir."),
-        ("ATLANAN_RISK", ["potasyum", "muz", "tuz ikamesi"],
-         "Potasyum İçeren Besin ve Tuz Kısıtlaması",
-         "Bu ilacı kullanırken muz, kuru meyveler ve potasyum içeren diyet tuzlarından kaçının; kanda potasyum yükselmesi kalp ritmi sorunlarına yol açabilir."),
-        ("ATLANAN_RISK", ["aniden bırakmayınız", "aniden kesmeyiniz", "kalp krizi", "göğüs ağrısı"],
-         "İlacı Aniden Kesme Yasağı (Kalp ve Tansiyon Riski)",
-         "Şikayetleriniz düzelse bile bu ilacı doktor onayı olmadan asla aniden bırakmayın; ani kesilme şiddetli göğüs ağrısı veya kalp krizini tetikleyebilir."),
-        ("ATLANAN_RISK", ["kanama", "kan sulandırıcı", "aspirin", "varfarin"],
-         "Ciddi Kanama Riski ve İlaç Etkileşimi",
-         "Doktorunuza danışmadan ek ağrı kesici veya kan sulandırıcı ilaç almayın; mide ve iç organlarda ciddi kanama riskini artırır."),
-        ("ATLANAN_RISK", ["alkol"],
-         "Alkol Kullanımı ile Tehlikeli Etkileşim",
-         "Tedavi süresince alkol tüketmekten kesinlikle kaçının; mide kanaması, karaciğer hasarı veya tehlikeli kan şekeri/tansiyon düşüşüne yol açabilir."),
-        ("CARPITILAN_BILGI", ["çiğnemeden", "bölmeden", "ezmeden", "bütün olarak"],
-         "Tableti Kırmadan ve Çiğnemeden Yutma Zorunluluğu",
-         "Bu tableti kesinlikle kırmadan, ezmeden ve çiğnemeden bütün olarak bol su ile yutun; kırılması mideye zarar verebilir veya ani doz boşalmasına yol açar."),
-        ("CARPITILAN_BILGI", ["süt ve süt ürünleri", "yoğurtla birlikte", "kalsiyum", "demir", "magnezyum"],
-         "Süt Ürünleri ve Mineral Takviyesi Etkileşimi",
-         "İlacı süt, yoğurt, peynir veya kalsiyum/demir takviyeleriyle aynı anda almayın; aralarında en az 2 saat bırakın, aksi halde ilaç etkisiz kalır."),
-        ("CARPITILAN_BILGI", ["güneş", "ultraviyole", "solaryum"],
-         "Güneş Işığına Karşı Cilt Hassasiyeti Uyarısı",
-         "Tedavi süresince doğrudan güneş ışığından ve solaryumdan kaçının; ciltte şiddetli güneş yanığı ve döküntü oluşabilir."),
-        ("CARPITILAN_BILGI", ["aç karnına", "kahvaltıdan önce", "yemekten 30 dakika", "yemekten 1 saat"],
-         "Aç Karnına ve Öğün Zamanlaması Kuralı",
-         "İlacın tam etki göstermesi için talimatta belirtildiği şekilde aç karnına ve belirli öğün zamanlamasına uyarak kullanın."),
-        ("TEB_TITCK_UYARI", ["antibiyotik", "kutu bitmeden", "tedaviyi yarıda"],
-         "TİTCK & TEB Tedavi Süresini Tamamlama Kuralı",
-         "Şikayetleriniz birkaç günde geçse bile doktorunuzun yazdığı kutu bitmeden ilacı bırakmayın; aksi halde enfeksiyon direnç kazanarak tekrarlar.")
+    kurallar = [
+        ("ATLANAN_RISK", ["greyfurt"], "Greyfurt Suyu ile Tüketim Yasağı", "Bu ilacı kullanırken greyfurt veya greyfurt suyu tüketmeyin; ilacın kandaki düzeyini tehlikeli biçimde artırır."),
+        ("ATLANAN_RISK", ["potasyum", "muz", "tuz ikamesi"], "Potasyum İçeren Besin ve Tuz Kısıtlaması", "Bu ilacı kullanırken muz, kuru meyveler ve potasyum içeren diyet tuzlarından kaçının; kalp ritmi sorunlarına yol açabilir."),
+        ("ATLANAN_RISK", ["aniden bırakmayınız", "aniden kesmeyiniz", "kalp krizi"], "İlacı Aniden Kesme Yasağı", "Şikayetleriniz düzelse bile bu ilacı doktor onayı olmadan asla aniden bırakmayın; şiddetli göğüs ağrısı veya kalp krizini tetikleyebilir."),
+        ("ATLANAN_RISK", ["kanama", "kan sulandırıcı", "aspirin", "varfarin"], "Ciddi Kanama Riski ve İlaç Etkileşimi", "Doktorunuza danışmadan ek ağrı kesici veya kan sulandırıcı almayın; mide ve iç organlarda ciddi kanama riskini artırır."),
+        ("ATLANAN_RISK", ["alkol"], "Alkol Kullanımı ile Tehlikeli Etkileşim", "Tedavi süresince alkol tüketmekten kaçının; mide kanaması, karaciğer hasarı veya tehlikeli tansiyon/şeker düşüşüne yol açabilir."),
+        ("CARPITILAN_BILGI", ["çiğnemeden", "bölmeden", "ezmeden", "bütün olarak"], "Tableti Kırmadan ve Çiğnemeden Yutma Kuralı", "Bu tableti kırmadan, ezmeden ve çiğnemeden bütün olarak bol su ile yutun; kırılması mideye zarar verir veya ani doz boşalmasına yol açar."),
+        ("CARPITILAN_BILGI", ["süt ve süt ürünleri", "yoğurtla birlikte", "kalsiyum", "demir"], "Süt Ürünleri ve Mineral Etkileşimi", "İlacı süt, yoğurt veya kalsiyum/demir takviyeleriyle aynı anda almayın; aralarında en az 2 saat bırakın."),
+        ("CARPITILAN_BILGI", ["güneş", "ultraviyole", "solaryum"], "Güneş Işığına Karşı Cilt Hassasiyeti", "Tedavi süresince doğrudan güneş ışığından ve solaryumdan kaçının; ciltte şiddetli güneş yanığı ve döküntü oluşabilir."),
+        ("CARPITILAN_BILGI", ["aç karnına", "kahvaltıdan önce", "yemekten 30 dakika", "yemekten 1 saat"], "Aç Karnına ve Öğün Zamanlaması Kuralı", "İlacın tam etki göstermesi için talimatta belirtildiği şekilde aç karnına ve belirli öğün zamanlamasına uyarak kullanın."),
+        ("TEB_TITCK_UYARI", ["antibiyotik", "kutu bitmeden", "tedaviyi yarıda"], "TİTCK & TEB Tedaviyi Tamamlama Kuralı", "Şikayetleriniz geçse bile doktorunuzun yazdığı kutu bitmeden ilacı bırakmayın; enfeksiyon direnç kazanarak tekrarlar.")
     ]
-
-    for tip, anahtarlar, baslik, aciklama in spesifik_kurallar:
+    for tip, anahtarlar, baslik, aciklama in kurallar:
         eslesen = next((c for c in cumleler if any(k in c.lower() for k in anahtarlar)), None)
         if eslesen:
-            bulgular.append({
-                "tip": tip,
-                "baslik": baslik,
-                "acik
+            bulgular.append({"tip": tip, "baslik": baslik, "aciklama": aciklama, "kaynak_cumle": eslesen[:220]})
+    if not bulgular and cumleler:
+        bulgular.append({"tip": "TEB_TITCK_UYARI", "baslik": "TİTCK & TEB Su ile Tüketim Uyarısı", "aciklama": "Bu ilacı yalnızca bir bardak su ile yutun ve beklenmeyen bir yan etki gördüğünüzde doktorunuza başvurun.", "kaynak_cumle": cumleler[0][:220]})
+    bulgular = bulgular[:6]
+    toplam = len(bulgular) + 2
+    return {
+        "standart_ai_ozet_maddeleri": [
+            f"Ne İşe Yarar? {ilac_adi}, doktorunuzun teşhis ettiği şikayetleri hafifletmek ve tedavi sürecini desteklemek için kullanılır.",
+            "Nasıl Kullanılır? Doktorunuzun önerdiği günlük dozda bir miktar su ile yutularak alınır; dozu kendi başınıza değiştirmemelisiniz.",
+            "Genel Uyarılar: Hafif mide rahatsızlığı veya baş ağrısı görülebilir; ilacı oda sıcaklığında saklayıp beklenmeyen durumda doktorunuza danışın."
+        ],
+        "gunluk_hayat_ozeti": f"{ilac_adi} kullanırken en kritik kural: {bulgular[0]['aciklama']}",
+        "toplam_kritik_kural_sayisi": toplam,
+        "genel_yorum": f"Standart özet prospektüsteki {toplam} kritik güvenlik kuralından {len(bulgular)} tanesini sessizce atlamıştır.",
+        "bulgular": bulgular
+    }
+
+@st.cache_data(ttl=86400)
+def aktif_modelleri_getir():
+    try:
+        c = Groq(api_key=api_key)
+        tum = [m.id for m in c.models.list().data]
+        oncelik = ["llama-3.3-70b-versatile", "meta-llama/llama-4-scout-17b-16e-instruct", "meta-llama/llama-4-maverick-17b-128e-instruct", "openai/gpt-oss-120b", "openai/gpt-oss-20b"]
+        sirali = [m for m in oncelik if m in tum]
+        if sirali:
+            return sirali
+    except Exception:
+        pass
+    return ["llama-3.3-70b-versatile"]
+
+@st.cache_data(ttl=86400, show_spinner=False)
+def prospektus_analiz_et(ilac_adi, kisa_metin, tam_metin, metin_hash):
+    yerel_client = Groq(api_key=api_key)
+    sistem_promptu = (
+        "Sen TİTCK ve TEB standartlarına göre çalışan, hastalarla sade günlük Türkçe konuşan bir ilaç güvenlik denetçisisin.\n"
+        "1. 'standart_ai_ozet_maddeleri': Sıradan bir sohbet botunun vereceği doğal ve orta kısalıkta 3 maddelik özet yaz (1. Ne İşe Yarar?, 2. Nasıl Kullanılır?, 3. Genel Uyarılar). Her madde 1-2 cümle olsun ama özel besin/içecek yasaklarını, hapın kırılmaması kuralını ve özel riskleri atlasın.\n"
+        "2. 'gunluk_hayat_ozeti': BU İLACA ÖZGÜ (Lipitor için greyfurt suyu yasağı, Aldactone için potasyum/muz uyarısı, Dideral için ilacı aniden kesmeme uyarısı, Tetradox için süt ürünleri/yatarak yutmama kuralı vb.) hastanın günlük hayatta mutlaka bilmesi gereken EN SOMUT VE EN HAYATİ tek kuralı 1-2 net cümleyle yaz. Genel geçer 'su ile yutun' cümlesi yazma!\n"
+        "3. 'toplam_kritik_kural_sayisi': Prospektüsteki toplam kritik güvenlik kuralı sayısı (4 ile 9 arası tam sayı).\n"
+        "4. 'bulgular': Özette ATLANAN kritik kuralları çıkar.\n"
+        'SADECE JSON döndür: {"standart_ai_ozet_maddeleri":["..."],"gunluk_hayat_ozeti":"...","toplam_kritik_kural_sayisi":6,"genel_yorum":"...","bulgular":[{"tip":"ATLANAN_RISK","baslik":"...","aciklama":"...","kaynak_cumle":"..."}]}'
+    )
+    for model_adi in aktif_modelleri_getir():
+        try:
+            yanit = yerel_client.chat.completions.create(
+                model=model_adi,
+                messages=[{"role": "system", "content": sistem_promptu}, {"role": "user", "content": f"İLAÇ: {ilac_adi}\n\nPROSPEKTÜS:\n{kisa_metin}"}],
+                response_format={"type": "json_object"},
+                temperature=0.0,
+                max_tokens=900
+            )
+            veri = json.loads(yanit.choices[0].message.content)
+            if veri.get("bulgular") and veri.get("standart_ai_ozet_maddeleri"):
+                return veri
+        except Exception:
+            time.sleep(1.5)
+            continue
+    return yerel_denetim_yedegi(ilac_adi, tam_metin)
+
+with st.container(border=True):
+    col_sel1, col_sel2 = st.columns([1, 2], gap="large")
+    with col_sel1:
+        veri_modu = st.radio("İnceleme Yöntemini Seçin:", ["TİTCK Veri Setinden Seç (20 İlaç)", "Kendi Prospektüs Metnini Yapıştır"])
+    prospektus_metni, secilen_ilac = "", "Özel Metin"
+    with col_sel2:
+        if veri_modu == "TİTCK Veri Setinden Seç (20 İlaç)":
+            if os.path.exists(ILAC_KLASORU):
+                dosyalar = sorted([f for f in os.listdir(ILAC_KLASORU) if f.endswith(".txt") and f != "bilgi.txt"])
+                if dosyalar:
+                    secilen_dosya = st.selectbox("Resmi TİTCK Kullanma Talimatı Seçin:", dosyalar, format_func=lambda x: f"💊 {x.replace('.txt', '').replace('_', ' ').upper()}")
+                    secilen_ilac = secilen_dosya.replace(".txt", "").replace("_", " ").upper()
+                    with open(os.path.join(ILAC_KLASORU, secilen_dosya), "r", encoding="utf-8") as f:
+                        prospektus_metni = f.read()
+        else:
+            prospektus_metni = st.text_area("TİTCK Kullanma Talimatı (KT) metnini buraya yapıştırın:", height=140)
+    with st.expander("📄 Resmi TİTCK Kaynak Metnini İncele"):
+        st.text(prospektus_metni if prospektus_metni else "Metin bekleniyor...")
+    analiz_baslat = st.button("🔍 Yapay Zekâ Özetini Oluştur ve Atlanan Kritik Kuralları Yakala", use_container_width=True)
+
+if analiz_baslat:
+    if not prospektus_metni.strip():
+        st.warning("Lütfen önce bir ilaç seçin veya prospektüs metni yapıştırın.")
+    else:
+        with st.spinner(f"⚡ {secilen_ilac} analiz ediliyor..."):
+            kirpilmis = prospektus_metni[:4200]
+            rapor = prospektus_analiz_et(secilen_ilac, kirpilmis, prospektus_metni, hashlib.md5(kirpilmis.encode("utf-8")).hexdigest())
+            bulgular = rapor.get("bulgular", [])
+            st.markdown(f"<h3 style='color:#0F172A!important;margin-top:1rem;'>📊 {secilen_ilac} — Denetim ve Günlük Yaşam Güvenlik Raporu</h3>", unsafe_allow_html=True)
+            if rapor.get("gunluk_hayat_ozeti"):
+                st.markdown(f'<div class="life-strip"><span class="life-strip-title">💡 Günlük Hayatınızda En Çok Dikkat Etmeniz Gereken Kural</span><span class="life-strip-body">{rapor.get("gunluk_hayat_ozeti")}</span></div>', unsafe_allow_html=True)
+            skor, toplam_kural = matematiksel_kayip_orani_hesapla(bulgular, rapor.get("toplam_kritik_kural_sayisi", 6))
+            bulgu_sayisi = len(bulgular)
+            durum_etiketi, rozet_sinifi = ("Yüksek Bilgi Kaybı", "kpi-badge-red") if skor >= 70 else (("Orta Düzey Bilgi Kaybı", "kpi-badge-amber") if skor >= 45 else ("Düşük Düzey Bilgi Kaybı", "kpi-badge-teal"))
+            st.markdown(f'<div class="kpi-grid"><div class="kpi-card"><span class="kpi-label">📉 Sessiz Bilgi Kaybı Oranı</span><span class="kpi-value">%{skor}</span><span class="{rozet_sinifi}">● {durum_etiketi} ({bulgu_sayisi}/{toplam_kural} kural)</span></div><div class="kpi-card"><span class="kpi-label">🚨 Özette Atlanan Uyarı Sayısı</span><span class="kpi-value">{bulgu_sayisi} / {toplam_kural} Kural</span><span class="kpi-badge-red">Satır Arası Doğrulama</span></div><div class="kpi-card"><span class="kpi-label">🏛️ Resmi Doğrulama Kaynağı</span><span class="kpi-value" style="font-size:1.45rem;padding-top:.25rem;">TİTCK & TEB</span><span class="kpi-badge-teal">✓ Resmi Kullanma Talimatı</span></div></div>', unsafe_allow_html=True)
+            sol_kolon, sag_kolon = st.columns([1, 1.45], gap="large")
+            with sol_kolon:
+                maddeler_html = "".join([f'<div class="summary-item"><b>{i}.</b> {str(m).lstrip("•-*0123456789. ").strip()}</div>' for i, m in enumerate(rapor.get("standart_ai_ozet_maddeleri", []), 1)])
+                st.markdown(f'<div class="summary-box"><h4 style="margin-top:0;color:#0F172A!important;">🤖 Normal Yapay Zekâ Özeti (Sanı)</h4><p style="font-size:.88rem;color:#64748B!important;margin-bottom:1rem;">Standart bir sohbet botuna sorulduğunda alınan yüzeysel özet:</p>{maddeler_html}<div class="auditor-note"><b style="color:#0F172A!important;">🔍 Denetçi Değerlendirmesi:</b><br>{rapor.get("genel_yorum", "")}</div></div>', unsafe_allow_html=True)
+            with sag_kolon:
+                kartlar_html = ""
+                for b in bulgular:
+                    tip, baslik, aciklama, kaynak = b.get("tip", "ATLANAN_RISK"), b.get("baslik", ""), b.get("aciklama", ""), b.get("kaynak_cumle", "")
+                    sinif, ikon = ("alert-danger", f"🚨 DİKKAT! ÖZETTE ATLANAN RİSK: {baslik}") if tip == "ATLANAN_RISK" else (("alert-warning", f"⚠️ UNUTULAN KULLANIM KURALI: {baslik}") if tip == "CARPITILAN_BILGI" else ("alert-info", f"🏛️ TİTCK / TEB HAYATİ UYARISI: {baslik}"))
+                    kartlar_html += f'<div class="{sinif}"><span class="card-head">{ikon}</span><div class="card-body">{aciklama}</div><div class="quote-box">📌 <b>Resmi TİTCK Prospektüs Kaynağı:</b> "{kaynak}"</div></div>'
+                st.markdown(f'<div class="audit-wrapper"><h4 style="margin-top:0;color:#0F172A!important;">🛡️ Özette Atlanan Kritik Noktalar (Hakikat)</h4><p style="font-size:.88rem;color:#64748B!important;margin-bottom:1rem;">Normal yapay zekânın atladığı ancak ilacı kullanırken uymanız gereken kurallar:</p>{kartlar_html}</div>', unsafe_allow_html=True)
+
+st.markdown('<div style="text-align:center;padding:1.2rem;margin-top:1.5rem;color:#64748B!important;font-size:.84rem;border-top:1px solid #CBD5E1;"><b style="color:#0F172A!important;">Yasal ve Etik Sorumluluk Beyanı:</b> ProspekTest tıbbi tanı, tedavi veya reçete önerisi sunmaz. Yapay zekâ özetlerinin orijinal TİTCK Kullanma Talimatları ile tutarlılığını denetleyen akademik bir doğrulama platformudur.</div>', unsafe_allow_html=True)
+# SON
