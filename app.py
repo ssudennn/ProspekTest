@@ -159,7 +159,6 @@ def matematiksel_kayip_orani_hesapla(bulgular, toplam_kural_sayisi):
     return min(95, max(15, round((atlanan / toplam) * 100))), toplam
 
 def yerel_denetim_yedegi(ilac_adi, tam_metin):
-    """Önce prospektüsteki gerçek uyarı cümlesini bulur, sonra başlık ve açıklamayı o cümlenin konusuna göre oluşturur."""
     cumleler = cumlelere_ayir(tam_metin)
     bulgular = []
 
@@ -168,28 +167,31 @@ def yerel_denetim_yedegi(ilac_adi, tam_metin):
         ("ATLANAN_RISK", ["greyfurt"], [],
          "Greyfurt Suyu ile Tüketim Yasağı",
          "Bu ilacı kullanırken greyfurt veya greyfurt suyu tüketmeyin; ilacın kandaki düzeyini tehlikeli biçimde artırır."),
-        ("ATLANAN_RISK", ["potasyum", "tuz ikamesi"], [],
+        ("ATLANAN_RISK", ["potasyum", "tuz ikamesi"], ["aşırı hassasiyet", "yardımcı maddelerden"],
          "Potasyum İçeren Besin ve Tuz Kısıtlaması",
          "Potasyum içeren diyet tuzlarından ve takviyelerden kaçının; kanda potasyum yükselmesi kalp ritmi sorunlarına yol açabilir."),
         ("ATLANAN_RISK", ["aniden bırakmayınız", "aniden kesmeyiniz", "birdenbire kesmeyiniz"], [],
          "İlacı Aniden Kesme Yasağı",
          "Şikayetleriniz düzelse bile bu ilacı doktor onayı olmadan asla aniden bırakmayın; ani kesilme ciddi klinik risklere yol açabilir."),
-        ("ATLANAN_RISK", ["mide-barsak kanaması", "mide kanaması", "kanama riski", "kan sulandırıcı", "varfarin"], ["hayvan çalışmalarında"],
-         "Mide-Bağırsak Kanaması ve İlaç Etkileşimi Riski",
-         "Doktorunuza danışmadan ek ağrı kesici veya kan sulandırıcı almayın; mide-bağırsak kanalında ciddi kanama riskini artırır."),
-        ("ATLANAN_RISK", ["alkol"], [],
+        ("ATLANAN_RISK", ["mide-barsak kanaması", "mide kanaması", "kanama riskini", "kanamaya eğilim", "aktif kanama"], ["hayvan çalışmalarında", "aşırı hassasiyet", "yardımcı maddelerden"],
+         "Ciddi Kanama Riski ve İlaç Etkileşimi",
+         "Doktorunuza danışmadan ek ağrı kesici veya kan sulandırıcı almayın; ciddi kanama riskini artırabilir."),
+        ("ATLANAN_RISK", ["k vitamini", "yeşil yapraklı", "brokoli", "ıspanak"], [],
+         "K Vitamini İçeren Besinler (Yeşil Yapraklı Sebzeler) Uyarısı",
+         "K vitamini açısından zengin yeşil yapraklı sebzelerin (ıspanak, brokoli, lahana vb.) tüketim miktarındaki ani değişiklikler ilacın kan sulandırıcı etkisini bozar."),
+        ("ATLANAN_RISK", ["alkol"], ["aşırı hassasiyet", "yardımcı maddelerden"],
          "Alkol Kullanımı ile Tehlikeli Etkileşim",
          "Tedavi süresince alkol tüketmekten kaçının; mide kanaması, karaciğer yükü veya tehlikeli yan etki riskini artırır."),
         ("CARPITILAN_BILGI", ["çiğnemeden", "bölmeden", "ezmeden", "bütün olarak"], [],
          "Tableti Kırmadan ve Çiğnemeden Yutma Kuralı",
          "Bu tableti kırmadan, ezmeden ve çiğnemeden bütün olarak bol su ile yutun; kırılması mideye zarar verir veya ani doz boşalmasına yol açar."),
-        ("CARPITILAN_BILGI", ["süt ve süt ürünleri", "yoğurtla birlikte", "kalsiyum karbonat", "demir"], [],
+        ("CARPITILAN_BILGI", ["süt ve süt ürünleri", "yoğurtla birlikte", "kalsiyum karbonat", "demir"], ["aşırı hassasiyet", "yardımcı maddelerden"],
          "Süt Ürünleri ve Mineral Etkileşimi",
          "İlacı süt, yoğurt veya kalsiyum/demir takviyeleriyle aynı anda almayın; emilimin bozulmaması için aralarında en az 2 saat bırakın."),
         ("CARPITILAN_BILGI", ["güneş ışığına", "ultraviyole", "solaryum"], [],
          "Güneş Işığına Karşı Cilt Hassasiyeti",
          "Tedavi süresince doğrudan güneş ışığından ve solaryumdan kaçının; ciltte şiddetli güneş yanığı ve döküntü oluşabilir."),
-        ("CARPITILAN_BILGI", ["aç karnına", "kahvaltıdan önce", "yemekten 30 dakika", "yemekten 1 saat"], [],
+        ("CARPITILAN_BILGI", ["aç karnına alınmalıdır", "kahvaltıdan önce", "yemekten 30 dakika", "yemekten 1 saat"], ["veya tok karnına"],
          "Aç Karnına ve Öğün Zamanlaması Kuralı",
          "İlacın tam etki göstermesi için talimatta belirtildiği şekilde aç karnına ve belirli öğün zamanlamasına uyarak kullanın."),
         ("ATLANAN_RISK", ["kinolon", "konvülsiyon", "nöbet"], [],
@@ -310,7 +312,7 @@ if analiz_baslat:
     else:
         with st.spinner(f"⚡ {secilen_ilac} analiz ediliyor..."):
             kirpilmis = prospektus_metni[:4200]
-            cache_hash = hashlib.md5(("v4_" + kirpilmis).encode("utf-8")).hexdigest()
+            cache_hash = hashlib.md5(("v5_" + kirpilmis).encode("utf-8")).hexdigest()
             rapor = prospektus_analiz_et(secilen_ilac, kirpilmis, prospektus_metni, cache_hash)
             bulgular = rapor.get("bulgular", [])
             st.markdown(f"<h3 style='color:#0F172A!important;margin-top:1rem;'>📊 {secilen_ilac} — Denetim ve Günlük Yaşam Güvenlik Raporu</h3>", unsafe_allow_html=True)
