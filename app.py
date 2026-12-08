@@ -70,22 +70,20 @@ if not api_key:
     st.error("GROQ_API_KEY bulunamadı.")
     st.stop()
 
-STOPWORDS = {"ilacı", "ilacın", "ilaca", "kullanırken", "dikkat", "edilmesi", "gereken", "kural", "riski", "uyarısı", "birlikte", "olarak", "veya", "için", "olan", "bunu", "böyle", "gibi", "daha", "kadar", "önce", "sonra", "mutlaka", "kesinlikle", "ancak", "özette", "atlanan", "standart", "yapay"}
+STOPWORDS = {"ilacı", "ilacın", "ilaca", "kullanırken", "dikkat", "edilmesi", "gereken", "kural", "riski", "uyarısı", "birlikte", "olarak", "veya", "için", "olan", "bunu", "böyle", "gibi", "daha", "kadar", "önce", "sonra", "mutlaka", "kesinlikle", "ancak", "özette", "atlanan", "standart", "yapay", "etkili", "ilaçlar"}
 
 def cumlelere_ayir(metin):
-    # Satır sonlarını boşluğa çevirip kısaltmalardaki (örn., vb., dr., mg.) noktaları koruyarak tam cümlelere böl
     duz = re.sub(r'\s+', ' ', metin).strip()
     duz = re.sub(r'\b(örn|vb|vs|dr|ecz|prof|doç|mg|ml|gr|lt)\.', r'\1<NOKTA>', duz, flags=re.IGNORECASE)
     parcalar = re.split(r'(?<=[.!?])\s+|(?=\s•\s)', duz)
     temiz = []
     for p in parcalar:
         s = p.replace('<NOKTA>', '.').strip(" •-\t\r\n")
-        if len(s) >= 25:
+        if 30 <= len(s) <= 360:
             temiz.append(s)
     return temiz
 
 def tam_cumleyi_metinden_genislet(parca, tam_metin):
-    """Yarım kesilmiş bir alıntıyı orijinal metindeki gerçek başlangıcına ve sonuna tamamlar."""
     duz_tam = re.sub(r'\s+', ' ', tam_metin).strip()
     duz_korumali = re.sub(r'\b(örn|vb|vs|dr|ecz|prof|doç|mg|ml|gr|lt)\.', r'\1<NOKTA>', duz_tam, flags=re.IGNORECASE)
     parca_korumali = re.sub(r'\b(örn|vb|vs|dr|ecz|prof|doç|mg|ml|gr|lt)\.', r'\1<NOKTA>', parca.strip(" .•-"), flags=re.IGNORECASE)
@@ -94,13 +92,11 @@ def tam_cumleyi_metinden_genislet(parca, tam_metin):
     if idx == -1:
         return parca.strip()
 
-    # Geriye doğru en yakın gerçek cümle başlangıcını (nokta veya madde başı) bul
     sol_limit = max(0, idx - 220)
     sol_dilim = duz_korumali[sol_limit:idx]
     sol_kesim = max(sol_dilim.rfind(". "), sol_dilim.rfind("! "), sol_dilim.rfind("? "), sol_dilim.rfind(" • "))
     baslangic = (sol_limit + sol_kesim + 2) if sol_kesim != -1 else sol_limit
 
-    # İleriye doğru en yakın gerçek cümle sonunu bul
     sag_limit = min(len(duz_korumali), idx + len(parca_korumali) + 220)
     sag_dilim = duz_korumali[idx:sag_limit]
     sag_kesim_list = [pos for pos in [sag_dilim.find(". "), sag_dilim.find("! "), sag_dilim.find("? "), sag_dilim.find(" • ")] if pos != -1]
@@ -136,7 +132,7 @@ def en_uygun_kaniti_bul(bulgu, cumle_listesi, tam_metin):
 
     if en_iyi_cumle and en_yuksek_skor >= 2:
         return tam_cumleyi_metinden_genislet(en_iyi_cumle, tam_metin)
-    return tam_cumleyi_metinden_genislet(ham_kaynak, tam_metin) if ham_kaynak else (cumle_listesi[0] if cumle_listesi else "")
+    return tam_cumleyi_metinden_genislet(ham_kaynak, tam_metin) if ham_kaynak else ""
 
 def bulgulari_dogrula(bulgular, tam_metin):
     cumle_listesi = cumlelere_ayir(tam_metin)
@@ -163,27 +159,74 @@ def matematiksel_kayip_orani_hesapla(bulgular, toplam_kural_sayisi):
     return min(95, max(15, round((atlanan / toplam) * 100))), toplam
 
 def yerel_denetim_yedegi(ilac_adi, tam_metin):
+    """Önce prospektüsteki gerçek uyarı cümlesini bulur, sonra başlık ve açıklamayı o cümlenin konusuna göre oluşturur."""
     cumleler = cumlelere_ayir(tam_metin)
     bulgular = []
+
+    # (tip, zorunlu_baglam_kelimeleri, haric_tutulacak_kelimeler, baslik, aciklama)
     kurallar = [
-        ("ATLANAN_RISK", ["greyfurt"], "Greyfurt Suyu ile Tüketim Yasağı", "Bu ilacı kullanırken greyfurt veya greyfurt suyu tüketmeyin; ilacın kandaki düzeyini tehlikeli biçimde artırır."),
-        ("ATLANAN_RISK", ["potasyum", "tuz ikamesi"], "Potasyum İçeren Besin ve Tuz Kısıtlaması", "Bu ilacı kullanırken potasyum içeren diyet tuzlarından ve potasyum takviyelerinden kaçının; kanda potasyum yükselmesi kalp ritmi sorunlarına yol açabilir."),
-        ("ATLANAN_RISK", ["aniden bırakmayınız", "aniden kesmeyiniz", "birdenbire kesmeyiniz"], "İlacı Aniden Kesme Yasağı", "Şikayetleriniz düzelse bile bu ilacı doktor onayı olmadan asla aniden bırakmayın; şiddetli göğüs ağrısı veya kalp krizini tetikleyebilir."),
-        ("ATLANAN_RISK", ["kanama", "kan sulandırıcı", "varfarin"], "Ciddi Kanama Riski ve İlaç Etkileşimi", "Doktorunuza danışmadan ek ağrı kesici veya kan sulandırıcı almayın; mide ve iç organlarda ciddi kanama riskini artırır."),
-        ("ATLANAN_RISK", ["alkol"], "Alkol Kullanımı ile Tehlikeli Etkileşim", "Tedavi süresince alkol tüketmekten kaçının; mide kanaması, karaciğer hasarı veya tehlikeli tansiyon/şeker düşüşüne yol açabilir."),
-        ("CARPITILAN_BILGI", ["çiğnemeden", "bölmeden", "ezmeden", "bütün olarak"], "Tableti Kırmadan ve Çiğnemeden Yutma Kuralı", "Bu tableti kırmadan, ezmeden ve çiğnemeden bütün olarak bol su ile yutun; kırılması mideye zarar verir veya ani doz boşalmasına yol açar."),
-        ("CARPITILAN_BILGI", ["süt ve süt ürünleri", "yoğurtla birlikte", "kalsiyum", "demir"], "Süt Ürünleri ve Mineral Etkileşimi", "İlacı süt, yoğurt veya kalsiyum/demir takviyeleriyle aynı anda almayın; aralarında en az 2 saat bırakın."),
-        ("CARPITILAN_BILGI", ["güneş", "ultraviyole", "solaryum"], "Güneş Işığına Karşı Cilt Hassasiyeti", "Tedavi süresince doğrudan güneş ışığından ve solaryumdan kaçının; ciltte şiddetli güneş yanığı ve döküntü oluşabilir."),
-        ("CARPITILAN_BILGI", ["aç karnına", "kahvaltıdan önce", "yemekten 30 dakika", "yemekten 1 saat"], "Aç Karnına ve Öğün Zamanlaması Kuralı", "İlacın tam etki göstermesi için talimatta belirtildiği şekilde aç karnına ve belirli öğün zamanlamasına uyarak kullanın."),
-        ("TEB_TITCK_UYARI", ["antibiyotik", "kutu bitmeden", "tedaviyi yarıda"], "TİTCK & TEB Tedaviyi Tamamlama Kuralı", "Şikayetleriniz geçse bile doktorunuzun yazdığı kutu bitmeden ilacı bırakmayın; enfeksiyon direnç kazanarak tekrarlar.")
+        ("ATLANAN_RISK", ["greyfurt"], [],
+         "Greyfurt Suyu ile Tüketim Yasağı",
+         "Bu ilacı kullanırken greyfurt veya greyfurt suyu tüketmeyin; ilacın kandaki düzeyini tehlikeli biçimde artırır."),
+        ("ATLANAN_RISK", ["potasyum", "tuz ikamesi"], [],
+         "Potasyum İçeren Besin ve Tuz Kısıtlaması",
+         "Potasyum içeren diyet tuzlarından ve takviyelerden kaçının; kanda potasyum yükselmesi kalp ritmi sorunlarına yol açabilir."),
+        ("ATLANAN_RISK", ["aniden bırakmayınız", "aniden kesmeyiniz", "birdenbire kesmeyiniz"], [],
+         "İlacı Aniden Kesme Yasağı",
+         "Şikayetleriniz düzelse bile bu ilacı doktor onayı olmadan asla aniden bırakmayın; ani kesilme ciddi klinik risklere yol açabilir."),
+        ("ATLANAN_RISK", ["mide-barsak kanaması", "mide kanaması", "kanama riski", "kan sulandırıcı", "varfarin"], ["hayvan çalışmalarında"],
+         "Mide-Bağırsak Kanaması ve İlaç Etkileşimi Riski",
+         "Doktorunuza danışmadan ek ağrı kesici veya kan sulandırıcı almayın; mide-bağırsak kanalında ciddi kanama riskini artırır."),
+        ("ATLANAN_RISK", ["alkol"], [],
+         "Alkol Kullanımı ile Tehlikeli Etkileşim",
+         "Tedavi süresince alkol tüketmekten kaçının; mide kanaması, karaciğer yükü veya tehlikeli yan etki riskini artırır."),
+        ("CARPITILAN_BILGI", ["çiğnemeden", "bölmeden", "ezmeden", "bütün olarak"], [],
+         "Tableti Kırmadan ve Çiğnemeden Yutma Kuralı",
+         "Bu tableti kırmadan, ezmeden ve çiğnemeden bütün olarak bol su ile yutun; kırılması mideye zarar verir veya ani doz boşalmasına yol açar."),
+        ("CARPITILAN_BILGI", ["süt ve süt ürünleri", "yoğurtla birlikte", "kalsiyum karbonat", "demir"], [],
+         "Süt Ürünleri ve Mineral Etkileşimi",
+         "İlacı süt, yoğurt veya kalsiyum/demir takviyeleriyle aynı anda almayın; emilimin bozulmaması için aralarında en az 2 saat bırakın."),
+        ("CARPITILAN_BILGI", ["güneş ışığına", "ultraviyole", "solaryum"], [],
+         "Güneş Işığına Karşı Cilt Hassasiyeti",
+         "Tedavi süresince doğrudan güneş ışığından ve solaryumdan kaçının; ciltte şiddetli güneş yanığı ve döküntü oluşabilir."),
+        ("CARPITILAN_BILGI", ["aç karnına", "kahvaltıdan önce", "yemekten 30 dakika", "yemekten 1 saat"], [],
+         "Aç Karnına ve Öğün Zamanlaması Kuralı",
+         "İlacın tam etki göstermesi için talimatta belirtildiği şekilde aç karnına ve belirli öğün zamanlamasına uyarak kullanın."),
+        ("ATLANAN_RISK", ["kinolon", "konvülsiyon", "nöbet"], [],
+         "Kinolon Grubu Antibiyotiklerle Etkileşim ve Nöbet Riski",
+         "Bu ilacın kinolon grubu antibiyotiklerle birlikte kullanılması şiddetli kas kasılması ve nöbet (konvülsiyon) riskini artırabilir."),
+        ("TEB_TITCK_UYARI", ["kutu bitmeden", "tedaviyi yarıda bırakmayınız"], ["hayvan çalışmalarında"],
+         "TİTCK & TEB Tedaviyi Tamamlama Kuralı",
+         "Şikayetleriniz geçse bile doktorunuzun belirttiği tedavi süresi tamamlanmadan ilacı kendi başınıza kesmeyin.")
     ]
-    for tip, anahtarlar, baslik, aciklama in kurallar:
-        eslesen = next((c for c in cumleler if any(k in c.lower() for k in anahtarlar)), None)
+
+    kullanilan_cumleler = set()
+    for tip, anahtarlar, haric, baslik, aciklama in kurallar:
+        eslesen = next(
+            (c for c in cumleler
+             if c not in kullanilan_cumleler
+             and any(k in c.lower() for k in anahtarlar)
+             and not any(h in c.lower() for h in haric)),
+            None
+        )
         if eslesen:
-            bulgular.append({"tip": tip, "baslik": baslik, "aciklama": aciklama, "kaynak_cumle": tam_cumleyi_metinden_genislet(eslesen, tam_metin)})
+            kullanilan_cumleler.add(eslesen)
+            bulgular.append({
+                "tip": tip,
+                "baslik": baslik,
+                "aciklama": aciklama,
+                "kaynak_cumle": eslesen
+            })
+
     if not bulgular and cumleler:
-        bulgular.append({"tip": "TEB_TITCK_UYARI", "baslik": "TİTCK & TEB Su ile Tüketim Uyarısı", "aciklama": "Bu ilacı yalnızca bir bardak su ile yutun ve beklenmeyen bir yan etki gördüğünüzde doktorunuza başvurun.", "kaynak_cumle": tam_cumleyi_metinden_genislet(cumleler[0], tam_metin)})
-    bulgular = bulgular[:6]
+        bulgular.append({
+            "tip": "TEB_TITCK_UYARI",
+            "baslik": "TİTCK & TEB Akılcı Kullanım ve Hekim Kontrolü Uyarısı",
+            "aciklama": "Bu ilacı yalnızca doktorunuzun önerdiği dozda ve bir bardak su ile kullanın; beklenmeyen bir etki görürseniz hekiminize başvurun.",
+            "kaynak_cumle": cumleler[0]
+        })
+
+    bulgular = bulgular[:5]
     toplam = len(bulgular) + 2
     return {
         "standart_ai_ozet_maddeleri": [
@@ -218,7 +261,7 @@ def prospektus_analiz_et(ilac_adi, kisa_metin, tam_metin, metin_hash):
         "1. 'standart_ai_ozet_maddeleri': Sıradan bir sohbet botunun vereceği doğal ve orta kısalıkta 3 maddelik özet yaz (1. Ne İşe Yarar?, 2. Nasıl Kullanılır?, 3. Genel Uyarılar). Her madde 1-2 cümle olsun ama özel besin/içecek yasaklarını, hapın kırılmaması kuralını ve özel riskleri atlasın.\n"
         "2. 'gunluk_hayat_ozeti': BU İLACA ÖZGÜ hastanın günlük hayatta mutlaka bilmesi gereken EN SOMUT VE EN HAYATİ tek kuralı 1-2 net cümleyle yaz.\n"
         "3. 'toplam_kritik_kural_sayisi': Prospektüsteki toplam kritik güvenlik kuralı sayısı (4 ile 9 arası tam sayı).\n"
-        "4. 'bulgular': Özette ATLANAN kritik kuralları çıkar. KRİTİK KURAL: Her bulgudaki 'kaynak_cumle' alanı, mutlaka O BULGUNUN BAHSETTİĞİ KONUYLA BİREBİR AYNI OLAN ve verilen prospektüs metninde yer alan eksiksiz, anlamlı bir tam cümle olmalıdır. Asla yarım cümle alma!\n"
+        "4. 'bulgular': Özette ATLANAN kritik kuralları çıkar. KRİTİK KURAL: Önce prospektüsteki gerçek uyarı cümlesini seç ('kaynak_cumle'), sonra 'baslik' ve 'aciklama' alanlarını SADECE O SEÇTİĞİN CÜMLENİN ANLATTIĞI KONUYA GÖRE yaz. Başlık ile alıntı cümlesi asla farklı konulardan bahsetmemelidir!\n"
         'SADECE JSON döndür: {"standart_ai_ozet_maddeleri":["..."],"gunluk_hayat_ozeti":"...","toplam_kritik_kural_sayisi":6,"genel_yorum":"...","bulgular":[{"tip":"ATLANAN_RISK","baslik":"...","aciklama":"...","kaynak_cumle":"..."}]}'
     )
     for model_adi in aktif_modelleri_getir():
@@ -267,7 +310,7 @@ if analiz_baslat:
     else:
         with st.spinner(f"⚡ {secilen_ilac} analiz ediliyor..."):
             kirpilmis = prospektus_metni[:4200]
-            cache_hash = hashlib.md5(("v3_" + kirpilmis).encode("utf-8")).hexdigest()
+            cache_hash = hashlib.md5(("v4_" + kirpilmis).encode("utf-8")).hexdigest()
             rapor = prospektus_analiz_et(secilen_ilac, kirpilmis, prospektus_metni, cache_hash)
             bulgular = rapor.get("bulgular", [])
             st.markdown(f"<h3 style='color:#0F172A!important;margin-top:1rem;'>📊 {secilen_ilac} — Denetim ve Günlük Yaşam Güvenlik Raporu</h3>", unsafe_allow_html=True)
