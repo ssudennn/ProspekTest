@@ -1,4 +1,4 @@
-import os, re, json, time, hashlib
+import os, re, json, time, html, hashlib
 import streamlit as st
 from groq import Groq
 
@@ -9,9 +9,18 @@ ILAC_KLASORU = os.path.join(BASE_DIR, "ilaclar")
 st.markdown("""<style>
 @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap');
 .stApp,[data-testid="stAppViewContainer"],[data-testid="stHeader"]{background:#F0F4F8!important;color:#0F172A!important;font-family:'Plus Jakarta Sans',sans-serif!important}
-div[data-testid="stRadio"] label,div[data-testid="stRadio"] p,div[data-testid="stSelectbox"] label,div[data-testid="stTextArea"] label,div[data-testid="stExpander"] summary p{color:#0F172A!important;font-weight:600!important}
+div[data-testid="stRadio"] label,div[data-testid="stRadio"] p,div[data-testid="stSelectbox"] label,div[data-testid="stTextArea"] label{color:#0F172A!important;font-weight:600!important}
 div[data-baseweb="select"]>div,textarea{background:#FFF!important;color:#0F172A!important;border:1.5px solid #CBD5E1!important;border-radius:12px!important}
 div[data-baseweb="select"] span{color:#0F172A!important;font-weight:600!important}
+
+/* Açılır TİTCK Kaynak Metni Kutusu (Koyu/Açık Tema Tam Uyumlu) */
+[data-testid="stExpander"]{background:#FFFFFF!important;border:1.5px solid #CBD5E1!important;border-radius:12px!important;overflow:hidden!important}
+[data-testid="stExpander"] details,[data-testid="stExpander"] summary,[data-testid="stExpander"] summary:hover,[data-testid="stExpander"] summary:focus,[data-testid="stExpander"] summary:active{background:#F8FAFC!important;color:#0F172A!important}
+[data-testid="stExpander"] summary p,[data-testid="stExpander"] summary span{color:#0F172A!important;font-weight:600!important}
+[data-testid="stExpander"] summary svg{fill:#0F172A!important;color:#0F172A!important}
+[data-testid="stExpander"] > div,[data-testid="stExpander"] details > div{background:#FFFFFF!important;color:#0F172A!important}
+.source-text-box{background:#FFFFFF!important;color:#0F172A!important;border:1px solid #E2E8F0;border-radius:10px;padding:1rem 1.15rem;max-height:320px;overflow-y:auto;white-space:pre-wrap;font-size:.91rem;line-height:1.6}
+
 .hero-box{background:linear-gradient(135deg,#0F172A 0%,#1E3A8A 55%,#0F766E 100%);padding:2rem 2.3rem;border-radius:20px;margin-bottom:1.3rem;box-shadow:0 12px 28px -8px rgba(15,23,42,.25)}
 .hero-badge{display:inline-block;background:rgba(255,255,255,.16);color:#FFF!important;padding:.3rem .9rem;border-radius:999px;font-size:.82rem;font-weight:600;margin-bottom:.7rem;border:1px solid rgba(255,255,255,.3)}
 .hero-title{font-size:2.2rem!important;font-weight:800!important;color:#FFF!important;margin:0 0 .4rem 0!important}
@@ -167,7 +176,8 @@ with st.container(border=True):
         else:
             prospektus_metni = st.text_area("TİTCK Kullanma Talimatı (KT) metnini buraya yapıştırın:", height=140)
     with st.expander("📄 Resmi TİTCK Kaynak Metnini İncele"):
-        st.text(prospektus_metni if prospektus_metni else "Metin bekleniyor...")
+        goruntulenecek_metin = html.escape(prospektus_metni) if prospektus_metni.strip() else "Metin bekleniyor..."
+        st.markdown(f'<div class="source-text-box">{goruntulenecek_metin}</div>', unsafe_allow_html=True)
     analiz_baslat = st.button("🔍 Yapay Zekâ Özetini Oluştur ve Atlanan Kritik Kuralları Yakala", use_container_width=True)
 
 if analiz_baslat:
