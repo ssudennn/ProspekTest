@@ -73,38 +73,58 @@ if not api_key:
 STOPWORDS = {"ilacı", "ilacın", "ilaca", "kullanırken", "dikkat", "edilmesi", "gereken", "kural", "riski", "uyarısı", "birlikte", "olarak", "veya", "için", "olan", "bunu", "böyle", "gibi", "daha", "kadar", "önce", "sonra", "mutlaka", "kesinlikle", "ancak", "özette", "atlanan", "standart", "yapay"}
 
 def cumlelere_ayir(metin):
-    parcalar = re.split(r'(?:\r?\n+|•|\s+-\s+|(?<=[.!?])\s+)', metin)
+    # Satır sonlarını boşluğa çevirip kısaltmalardaki (örn., vb., dr., mg.) noktaları koruyarak tam cümlelere böl
+    duz = re.sub(r'\s+', ' ', metin).strip()
+    duz = re.sub(r'\b(örn|vb|vs|dr|ecz|prof|doç|mg|ml|gr|lt)\.', r'\1<NOKTA>', duz, flags=re.IGNORECASE)
+    parcalar = re.split(r'(?<=[.!?])\s+|(?=\s•\s)', duz)
     temiz = []
     for p in parcalar:
-        s = re.sub(r'\s+', ' ', p).strip(" -•*\t\r\n")
-        if len(s) >= 22:
+        s = p.replace('<NOKTA>', '.').strip(" •-\t\r\n")
+        if len(s) >= 25:
             temiz.append(s)
     return temiz
 
-def tam_cumle_kes(metin, max_uzunluk=260):
-    if len(metin) <= max_uzunluk:
-        return metin
-    kesik = metin[:max_uzunluk]
-    son_nokta = max(kesik.rfind("."), kesik.rfind(";"), kesik.rfind(","))
-    if son_nokta > 90:
-        return kesik[:son_nokta + 1]
-    son_bosluk = kesik.rfind(" ")
-    return (kesik[:son_bosluk] + "...") if son_bosluk > 60 else kesik
+def tam_cumleyi_metinden_genislet(parca, tam_metin):
+    """Yarım kesilmiş bir alıntıyı orijinal metindeki gerçek başlangıcına ve sonuna tamamlar."""
+    duz_tam = re.sub(r'\s+', ' ', tam_metin).strip()
+    duz_korumali = re.sub(r'\b(örn|vb|vs|dr|ecz|prof|doç|mg|ml|gr|lt)\.', r'\1<NOKTA>', duz_tam, flags=re.IGNORECASE)
+    parca_korumali = re.sub(r'\b(örn|vb|vs|dr|ecz|prof|doç|mg|ml|gr|lt)\.', r'\1<NOKTA>', parca.strip(" .•-"), flags=re.IGNORECASE)
+
+    idx = duz_korumali.lower().find(parca_korumali[:30].lower())
+    if idx == -1:
+        return parca.strip()
+
+    # Geriye doğru en yakın gerçek cümle başlangıcını (nokta veya madde başı) bul
+    sol_limit = max(0, idx - 220)
+    sol_dilim = duz_korumali[sol_limit:idx]
+    sol_kesim = max(sol_dilim.rfind(". "), sol_dilim.rfind("! "), sol_dilim.rfind("? "), sol_dilim.rfind(" • "))
+    baslangic = (sol_limit + sol_kesim + 2) if sol_kesim != -1 else sol_limit
+
+    # İleriye doğru en yakın gerçek cümle sonunu bul
+    sag_limit = min(len(duz_korumali), idx + len(parca_korumali) + 220)
+    sag_dilim = duz_korumali[idx:sag_limit]
+    sag_kesim_list = [pos for pos in [sag_dilim.find(". "), sag_dilim.find("! "), sag_dilim.find("? "), sag_dilim.find(" • ")] if pos != -1]
+    bitis = (idx + min(sag_kesim_list) + 1) if sag_kesim_list else sag_limit
+
+    sonuc = duz_korumali[baslangic:bitis].replace('<NOKTA>', '.').strip(" •-")
+    if len(sonuc) > 340:
+        kesik = sonuc[:340]
+        son_bosluk = kesik.rfind(" ")
+        sonuc = (kesik[:son_bosluk] + "...") if son_bosluk > 100 else kesik
+    return sonuc
 
 def en_uygun_kaniti_bul(bulgu, cumle_listesi, tam_metin):
     ham_kaynak = re.sub(r'\s+', ' ', str(bulgu.get("kaynak_cumle", ""))).strip()
     anahtar_metin = f"{bulgu.get('baslik', '')} {bulgu.get('aciklama', '')}".lower()
     anahtarlar = [w for w in re.findall(r'[a-zçğıöşü]{4,}', anahtar_metin) if w not in STOPWORDS]
 
-    # 1. Modelin verdiği alıntı gerçekten metinde geçiyor mu ve bulguyla kelime örtüşmesi var mı?
     if len(ham_kaynak) >= 20:
         norm_tam = re.sub(r'\s+', ' ', tam_metin).lower()
-        if ham_kaynak[:35].lower() in norm_tam:
+        if ham_kaynak[:30].lower() in norm_tam:
             ortusme = sum(1 for k in anahtarlar if k in ham_kaynak.lower())
             if ortusme >= 1:
-                return tam_cumle_kes(ham_kaynak)
+                return tam_cumleyi_metinden_genislet(ham_kaynak, tam_metin)
 
-    # 2. Örtüşmüyorsa prospektüs cümleleri arasından en çok anahtar kelime eşleşen gerçek cümleyi bul
     en_iyi_cumle = ""
     en_yuksek_skor = 0
     for c in cumle_listesi:
@@ -115,8 +135,8 @@ def en_uygun_kaniti_bul(bulgu, cumle_listesi, tam_metin):
             en_iyi_cumle = c
 
     if en_iyi_cumle and en_yuksek_skor >= 2:
-        return tam_cumle_kes(en_iyi_cumle)
-    return tam_cumle_kes(ham_kaynak) if ham_kaynak else (tam_cumle_kes(cumle_listesi[0]) if cumle_listesi else "")
+        return tam_cumleyi_metinden_genislet(en_iyi_cumle, tam_metin)
+    return tam_cumleyi_metinden_genislet(ham_kaynak, tam_metin) if ham_kaynak else (cumle_listesi[0] if cumle_listesi else "")
 
 def bulgulari_dogrula(bulgular, tam_metin):
     cumle_listesi = cumlelere_ayir(tam_metin)
@@ -160,9 +180,9 @@ def yerel_denetim_yedegi(ilac_adi, tam_metin):
     for tip, anahtarlar, baslik, aciklama in kurallar:
         eslesen = next((c for c in cumleler if any(k in c.lower() for k in anahtarlar)), None)
         if eslesen:
-            bulgular.append({"tip": tip, "baslik": baslik, "aciklama": aciklama, "kaynak_cumle": tam_cumle_kes(eslesen)})
+            bulgular.append({"tip": tip, "baslik": baslik, "aciklama": aciklama, "kaynak_cumle": tam_cumleyi_metinden_genislet(eslesen, tam_metin)})
     if not bulgular and cumleler:
-        bulgular.append({"tip": "TEB_TITCK_UYARI", "baslik": "TİTCK & TEB Su ile Tüketim Uyarısı", "aciklama": "Bu ilacı yalnızca bir bardak su ile yutun ve beklenmeyen bir yan etki gördüğünüzde doktorunuza başvurun.", "kaynak_cumle": tam_cumle_kes(cumleler[0])})
+        bulgular.append({"tip": "TEB_TITCK_UYARI", "baslik": "TİTCK & TEB Su ile Tüketim Uyarısı", "aciklama": "Bu ilacı yalnızca bir bardak su ile yutun ve beklenmeyen bir yan etki gördüğünüzde doktorunuza başvurun.", "kaynak_cumle": tam_cumleyi_metinden_genislet(cumleler[0], tam_metin)})
     bulgular = bulgular[:6]
     toplam = len(bulgular) + 2
     return {
@@ -198,7 +218,7 @@ def prospektus_analiz_et(ilac_adi, kisa_metin, tam_metin, metin_hash):
         "1. 'standart_ai_ozet_maddeleri': Sıradan bir sohbet botunun vereceği doğal ve orta kısalıkta 3 maddelik özet yaz (1. Ne İşe Yarar?, 2. Nasıl Kullanılır?, 3. Genel Uyarılar). Her madde 1-2 cümle olsun ama özel besin/içecek yasaklarını, hapın kırılmaması kuralını ve özel riskleri atlasın.\n"
         "2. 'gunluk_hayat_ozeti': BU İLACA ÖZGÜ hastanın günlük hayatta mutlaka bilmesi gereken EN SOMUT VE EN HAYATİ tek kuralı 1-2 net cümleyle yaz.\n"
         "3. 'toplam_kritik_kural_sayisi': Prospektüsteki toplam kritik güvenlik kuralı sayısı (4 ile 9 arası tam sayı).\n"
-        "4. 'bulgular': Özette ATLANAN kritik kuralları çıkar. KRİTİK KURAL: Her bulgudaki 'kaynak_cumle' alanı, mutlaka O BULGUNUN BAHSETTİĞİ KONUYLA BİREBİR AYNI OLAN ve verilen prospektüs metninde kelime kelime yer alan tam bir cümle/madde olmalıdır. Başlıktaki konu ile 'kaynak_cumle' konusu birebir örtüşmelidir!\n"
+        "4. 'bulgular': Özette ATLANAN kritik kuralları çıkar. KRİTİK KURAL: Her bulgudaki 'kaynak_cumle' alanı, mutlaka O BULGUNUN BAHSETTİĞİ KONUYLA BİREBİR AYNI OLAN ve verilen prospektüs metninde yer alan eksiksiz, anlamlı bir tam cümle olmalıdır. Asla yarım cümle alma!\n"
         'SADECE JSON döndür: {"standart_ai_ozet_maddeleri":["..."],"gunluk_hayat_ozeti":"...","toplam_kritik_kural_sayisi":6,"genel_yorum":"...","bulgular":[{"tip":"ATLANAN_RISK","baslik":"...","aciklama":"...","kaynak_cumle":"..."}]}'
     )
     for model_adi in aktif_modelleri_getir():
@@ -247,8 +267,7 @@ if analiz_baslat:
     else:
         with st.spinner(f"⚡ {secilen_ilac} analiz ediliyor..."):
             kirpilmis = prospektus_metni[:4200]
-            # v2 cache anahtarı: eski önbellekteki kaymış alıntıları otomatik temizler
-            cache_hash = hashlib.md5(("v2_" + kirpilmis).encode("utf-8")).hexdigest()
+            cache_hash = hashlib.md5(("v3_" + kirpilmis).encode("utf-8")).hexdigest()
             rapor = prospektus_analiz_et(secilen_ilac, kirpilmis, prospektus_metni, cache_hash)
             bulgular = rapor.get("bulgular", [])
             st.markdown(f"<h3 style='color:#0F172A!important;margin-top:1rem;'>📊 {secilen_ilac} — Denetim ve Günlük Yaşam Güvenlik Raporu</h3>", unsafe_allow_html=True)
